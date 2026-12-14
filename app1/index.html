@@ -1922,7 +1922,15 @@
         }
         // Helper to convert ArrayBuffer to Base64 string
         function bufferToBase64(buf) {
-            return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
+            const bytes = new Uint8Array(buf);
+            const chunkSize = 0x8000;
+            let binary = '';
+
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+            }
+
+            return btoa(binary);
         }
         // Helper to convert Base64 string to ArrayBuffer
         function base64ToBuffer(b64) {
