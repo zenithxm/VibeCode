@@ -18,6 +18,21 @@
     .progress-step-indicator { width: 2rem; height: 2rem; }
     .progress-step.is-current { border-color: var(--bs-primary); }
     .progress-step.is-complete .progress-step-indicator { color: var(--bs-success-text-emphasis); border-color: var(--bs-success); background: var(--bs-success-bg-subtle); }
+    #mainTabs { position: sticky; top: var(--finance-navbar-height, 3rem); z-index: 1010; background: var(--bs-body-bg); transition: transform 160ms ease; }
+    #mainTabs.nav-hidden { transform: translateY(-100%); }
+    @media (prefers-reduced-motion: reduce) {
+      #mainTabs { transition: none; }
+    }
+    .summary-table-scroll { max-height: 70vh; }
+    #summaryDailyTable { min-width: max-content; }
+    #summaryDailyTable th, #summaryDailyTable td { min-width: 8rem; }
+    #summaryDailyTable .summary-date { position: sticky; left: 0; z-index: 3; min-width: 7rem; background: var(--bs-body-bg); }
+    #summaryDailyTable thead th { position: sticky; top: 0; z-index: 2; white-space: nowrap; background: var(--bs-tertiary-bg); }
+    #summaryDailyTable thead tr:nth-child(2) th { top: 2.5rem; }
+    #summaryDailyTable thead .summary-date { z-index: 4; }
+    .summary-table-record { display: block; width: 100%; padding: .25rem 0; border: 0; color: inherit; background: transparent; text-align: left; }
+    .summary-table-description { display: block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .summary-table-record:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -67,7 +82,7 @@
 
 <div class="container my-3" style="max-width: 800px;">
 
-  <ul class="nav nav-pills nav-fill mb-3">
+  <ul id="mainTabs" class="nav nav-pills nav-fill mb-3">
     <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-input">Add</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-history">History</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-summary">Summary</button></li>
@@ -122,7 +137,10 @@
           <div class="card card-body" id="detailFieldsContainer"></div>
         </div>
 
-        <button type="submit" id="submitBtn" class="btn btn-primary w-100">💾 Add Transaction</button>
+        <div class="d-flex gap-2">
+          <button type="button" id="clearFormBtn" class="btn btn-outline-secondary">Clear fields</button>
+          <button type="submit" id="submitBtn" class="btn btn-primary flex-grow-1">💾 Add Transaction</button>
+        </div>
       </form>
     </div>
 
@@ -131,6 +149,14 @@
       <div class="row g-2 mb-3">
         <div class="col-6"><select id="historyYear" class="form-select"></select></div>
         <div class="col-6"><select id="historyMonth" class="form-select"></select></div>
+        <div class="col-12">
+          <div class="dropdown">
+            <button id="historyCategoryFilterBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+              All categories
+            </button>
+            <div id="historyCategoryFilterMenu" class="dropdown-menu w-100 p-2 overflow-auto" style="max-height:50vh;" aria-labelledby="historyCategoryFilterBtn"></div>
+          </div>
+        </div>
       </div>
       <div id="historyList"></div>
     </div>
@@ -164,6 +190,59 @@
         <h6 class="text-secondary text-uppercase small mb-3">Subcategory Breakdown</h6>
         <div id="subBreakdown"></div>
       </div>
+
+      <section class="mt-5" id="summaryTableSection">
+        <h5 class="mb-1">Daily table</h5>
+        <p class="text-secondary small mb-3">A day is shown even when it has no transactions. Multi-subcategory amounts are split evenly.</p>
+        <div class="border rounded p-3 mb-3">
+          <h6 class="small text-uppercase text-secondary fw-semibold mb-2">Table controls</h6>
+          <div class="row g-2">
+            <div class="col-12 col-md-6">
+              <div class="dropdown">
+                <button id="summaryTableCategoryBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">All categories</button>
+                <div id="summaryTableCategoryMenu" class="dropdown-menu w-100 p-2 overflow-auto" style="max-height:50vh;" aria-labelledby="summaryTableCategoryBtn"></div>
+              </div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="dropdown">
+                <button id="summaryTableSubcategoryBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">All subcategories</button>
+                <div id="summaryTableSubcategoryMenu" class="dropdown-menu w-100 p-2 overflow-auto" style="max-height:50vh;" aria-labelledby="summaryTableSubcategoryBtn"></div>
+              </div>
+            </div>
+          </div>
+          <h6 class="small text-uppercase text-secondary fw-semibold mt-3 mb-2">Display</h6>
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-lg-4">
+              <div class="form-check mb-1">
+                <input type="checkbox" class="form-check-input" id="summaryTableShowEmpty">
+                <label class="form-check-label small" for="summaryTableShowEmpty">Include empty category and subcategory columns</label>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <label class="form-label small mb-1" for="summaryTableDisplayMode">Cell content</label>
+              <select id="summaryTableDisplayMode" class="form-select form-select-sm">
+                <option value="both">Value and description</option>
+                <option value="value">Value only</option>
+                <option value="description">Description only</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <label class="form-label small mb-1" for="summaryTableDateOrder">Date order</label>
+              <select id="summaryTableDateOrder" class="form-select form-select-sm">
+                <option value="asc">Oldest to newest</option>
+                <option value="desc">Newest to oldest</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="summaryTableEmptyNotice" class="small text-secondary mb-2 d-none">No matching columns have data for this period. Turn on “Show empty columns” to display them.</div>
+        <div class="table-responsive summary-table-scroll border rounded">
+          <table id="summaryDailyTable" class="table table-sm table-bordered align-middle mb-0">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <!-- ========== SETTINGS ========== -->
@@ -326,6 +405,12 @@ $(function() {
   let editingId = null;
   let selectedCategory = null;
   let selectedSubcategories = []; // array of sub names
+  let historyCategoryFilter = null;
+  let summaryTableCategoryFilter = null;
+  let summaryTableSubcategoryFilter = null;
+  let summaryTableShowEmpty = false;
+  let summaryTableDisplayMode = 'both';
+  let summaryTableDateOrder = 'asc';
   let inlineEditId = null;
   let previewCounter = 0;
   let jsonWhich = 'records';
@@ -1170,6 +1255,53 @@ $(function() {
   }
 
   /* ========== HISTORY ========== */
+  function updateHistoryCategoryFilterSelection() {
+    const allSelected = historyCategoryFilter === null;
+    $('#historyCategoryFilterAll').prop('checked', allSelected);
+    $('#historyCategoryFilterMenu input[data-history-category-id]').each(function() {
+      const id = $(this).attr('data-history-category-id');
+      $(this).prop('checked', allSelected || historyCategoryFilter.includes(id));
+    });
+
+    let label = 'All categories';
+    if (historyCategoryFilter !== null) {
+      if (historyCategoryFilter.length === 0) label = 'No categories selected';
+      else if (historyCategoryFilter.length === 1) {
+        const category = categories.find(c => String(c.id) === historyCategoryFilter[0]);
+        label = category ? `${category.icon} ${category.label}` : '1 category';
+      } else {
+        label = `${historyCategoryFilter.length} categories selected`;
+      }
+    }
+    $('#historyCategoryFilterBtn').text(label);
+  }
+
+  function renderHistoryCategoryFilter() {
+    if (historyCategoryFilter !== null) {
+      const validIds = new Set(categories.map(category => String(category.id)));
+      historyCategoryFilter = historyCategoryFilter.filter(id => validIds.has(String(id)));
+      if (categories.length > 0 && historyCategoryFilter.length === categories.length) {
+        historyCategoryFilter = null;
+      }
+    }
+
+    const $menu = $('#historyCategoryFilterMenu').empty();
+    const $allLabel = $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>');
+    $allLabel.append(
+      $('<input type="checkbox" class="form-check-input mt-0" id="historyCategoryFilterAll" data-history-category-all>')
+    ).append($('<span></span>').text('All categories'));
+    $menu.append($allLabel).append('<div class="dropdown-divider"></div>');
+
+    categories.forEach(category => {
+      const $label = $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>');
+      const $checkbox = $('<input type="checkbox" class="form-check-input mt-0">')
+        .attr('data-history-category-id', category.id);
+      $label.append($checkbox).append($('<span></span>').text(`${category.icon} ${category.label}`));
+      $menu.append($label);
+    });
+    updateHistoryCategoryFilterSelection();
+  }
+
   function renderHistory() {
     const y = $('#historyYear').val();
     const m = $('#historyMonth').val();
@@ -1180,6 +1312,7 @@ $(function() {
         const rm = parseInt(r.date.slice(5, 7), 10);
         if (rm !== parseInt(m, 10)) return false;
       }
+      if (historyCategoryFilter !== null && !historyCategoryFilter.includes(String(r.category))) return false;
       return true;
     });
 
@@ -1247,6 +1380,288 @@ $(function() {
   }
 
   /* ========== SUMMARY ========== */
+  function summaryTableSubcategoryKey(categoryId, subcategory) {
+    return JSON.stringify([String(categoryId), subcategory === null ? null : String(subcategory)]);
+  }
+
+  function getSummaryTableSubcategories(category) {
+    const subcategories = [...(category.subs || [])];
+    records.forEach(record => {
+      if (String(record.category) !== String(category.id)) return;
+      getRecordSubcategories(record).forEach(sub => {
+        if (!subcategories.includes(sub)) subcategories.push(sub);
+      });
+    });
+    return subcategories;
+  }
+
+  function getSummaryTableSubcategoryKeys() {
+    const keys = [];
+    categories.forEach(category => {
+      getSummaryTableSubcategories(category).forEach(sub => keys.push(summaryTableSubcategoryKey(category.id, sub)));
+      keys.push(summaryTableSubcategoryKey(category.id, null));
+    });
+    return Array.from(new Set(keys));
+  }
+
+  function updateSummaryTableFilterSelection() {
+    const allCategories = summaryTableCategoryFilter === null;
+    $('#summaryTableCategoryMenu input[data-summary-category-all]').prop('checked', allCategories);
+    $('#summaryTableCategoryMenu input[data-summary-category-id]').each(function() {
+      const id = String($(this).attr('data-summary-category-id'));
+      $(this).prop('checked', allCategories || summaryTableCategoryFilter.includes(id));
+    });
+
+    const allSubcategories = summaryTableSubcategoryFilter === null;
+    $('#summaryTableSubcategoryMenu input[data-summary-subcategory-all]').prop('checked', allSubcategories);
+    $('#summaryTableSubcategoryMenu input[data-summary-subcategory-key]').each(function() {
+      const key = $(this).attr('data-summary-subcategory-key');
+      $(this).prop('checked', allSubcategories || summaryTableSubcategoryFilter.includes(key));
+    });
+
+    let categoryLabel = 'All categories';
+    if (summaryTableCategoryFilter !== null) {
+      if (summaryTableCategoryFilter.length === 0) categoryLabel = 'No categories selected';
+      else if (summaryTableCategoryFilter.length === 1) {
+        const category = categories.find(c => String(c.id) === summaryTableCategoryFilter[0]);
+        categoryLabel = category ? `${category.icon} ${category.label}` : '1 category selected';
+      } else {
+        categoryLabel = `${summaryTableCategoryFilter.length} categories selected`;
+      }
+    }
+    $('#summaryTableCategoryBtn').text(categoryLabel);
+
+    let subcategoryLabel = 'All subcategories';
+    if (summaryTableSubcategoryFilter !== null) {
+      if (summaryTableSubcategoryFilter.length === 0) subcategoryLabel = 'No subcategories selected';
+      else if (summaryTableSubcategoryFilter.length === 1) {
+        const [categoryId, subcategory] = JSON.parse(summaryTableSubcategoryFilter[0]);
+        const category = categories.find(c => String(c.id) === categoryId);
+        subcategoryLabel = category
+          ? `${category.label} · ${subcategory === null ? 'No subcategory' : subcategory}`
+          : '1 subcategory selected';
+      } else {
+        subcategoryLabel = `${summaryTableSubcategoryFilter.length} subcategories selected`;
+      }
+    }
+    $('#summaryTableSubcategoryBtn').text(subcategoryLabel);
+  }
+
+  function renderSummaryTableFilterMenus() {
+    const categoryKeys = categories.map(category => String(category.id));
+    if (summaryTableCategoryFilter !== null) {
+      summaryTableCategoryFilter = summaryTableCategoryFilter.filter(id => categoryKeys.includes(id));
+      if (categoryKeys.length > 0 && summaryTableCategoryFilter.length === categoryKeys.length) {
+        summaryTableCategoryFilter = null;
+      }
+    }
+
+    const subcategoryKeys = getSummaryTableSubcategoryKeys();
+    if (summaryTableSubcategoryFilter !== null) {
+      summaryTableSubcategoryFilter = summaryTableSubcategoryFilter.filter(key => subcategoryKeys.includes(key));
+      if (subcategoryKeys.length > 0 && summaryTableSubcategoryFilter.length === subcategoryKeys.length) {
+        summaryTableSubcategoryFilter = null;
+      }
+    }
+
+    const $categoryMenu = $('#summaryTableCategoryMenu').empty();
+    $categoryMenu.append(
+      $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
+        .append('<input type="checkbox" class="form-check-input mt-0" data-summary-category-all>')
+        .append($('<span></span>').text('All categories'))
+    ).append('<div class="dropdown-divider"></div>');
+    categories.forEach(category => {
+      $categoryMenu.append(
+        $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
+          .append($('<input type="checkbox" class="form-check-input mt-0">')
+            .attr('data-summary-category-id', String(category.id)))
+          .append($('<span></span>').text(`${category.icon} ${category.label}`))
+      );
+    });
+
+    const $subcategoryMenu = $('#summaryTableSubcategoryMenu').empty();
+    $subcategoryMenu.append(
+      $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
+        .append('<input type="checkbox" class="form-check-input mt-0" data-summary-subcategory-all>')
+        .append($('<span></span>').text('All subcategories'))
+    ).append('<div class="dropdown-divider"></div>');
+    categories.forEach(category => {
+      $subcategoryMenu.append(
+        $('<div class="small fw-semibold text-secondary px-3 pt-2"></div>')
+          .text(`${category.icon} ${category.label}`)
+      );
+      getSummaryTableSubcategories(category).forEach(sub => {
+        $subcategoryMenu.append(
+          $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
+            .append($('<input type="checkbox" class="form-check-input mt-0">')
+              .attr('data-summary-subcategory-key', summaryTableSubcategoryKey(category.id, sub)))
+            .append($('<span></span>').text(sub))
+        );
+      });
+      $subcategoryMenu.append(
+        $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
+          .append($('<input type="checkbox" class="form-check-input mt-0">')
+            .attr('data-summary-subcategory-key', summaryTableSubcategoryKey(category.id, null)))
+          .append($('<span></span>').text('No subcategory'))
+      );
+    });
+    updateSummaryTableFilterSelection();
+  }
+
+  function renderSummaryDailyTable(periodRecs, year, month) {
+    const selectedCategories = summaryTableCategoryFilter === null
+      ? null
+      : new Set(summaryTableCategoryFilter);
+    const selectedSubcategories = summaryTableSubcategoryFilter === null
+      ? null
+      : new Set(summaryTableSubcategoryFilter);
+    const groups = [];
+
+    categories.forEach(category => {
+      const categoryId = String(category.id);
+      if (selectedCategories && !selectedCategories.has(categoryId)) return;
+      const categoryRecords = periodRecs.filter(record => String(record.category) === categoryId);
+      if (!summaryTableShowEmpty && categoryRecords.length === 0) return;
+
+      const observedSubs = [];
+      let hasNoSubcategory = false;
+      categoryRecords.forEach(record => {
+        const subs = getRecordSubcategories(record);
+        if (subs.length === 0) hasNoSubcategory = true;
+        subs.forEach(sub => {
+          if (!observedSubs.includes(sub)) observedSubs.push(sub);
+        });
+      });
+      const subcategories = summaryTableShowEmpty
+        ? Array.from(new Set([...getSummaryTableSubcategories(category), ...observedSubs]))
+        : observedSubs;
+      const columns = subcategories
+        .filter(sub => summaryTableShowEmpty || categoryRecords.some(record => getRecordSubcategories(record).includes(sub)))
+        .map(sub => ({
+          categoryId,
+          category,
+          subcategory: sub,
+          label: sub,
+          key: summaryTableSubcategoryKey(categoryId, sub),
+          categoryOnly: false
+        }))
+        .filter(column => !selectedSubcategories || selectedSubcategories.has(column.key));
+
+      const noSubcategoryKey = summaryTableSubcategoryKey(categoryId, null);
+      if ((summaryTableShowEmpty || hasNoSubcategory)
+        && (!selectedSubcategories || selectedSubcategories.has(noSubcategoryKey))) {
+        const categoryOnly = (category.subs || []).length === 0 && subcategories.length === 0;
+        columns.push({
+          categoryId,
+          category,
+          subcategory: null,
+          label: categoryOnly ? '' : 'No subcategory',
+          key: noSubcategoryKey,
+          categoryOnly
+        });
+      }
+      if (columns.length > 0) groups.push({ category, columns });
+    });
+
+    const columns = groups.flatMap(group => group.columns);
+    const columnsByKey = new Map(columns.map(column => [column.key, column]));
+    const cellsByDate = new Map();
+    periodRecs.forEach(record => {
+      const subs = getRecordSubcategories(record);
+      const shares = subs.length > 0
+        ? Object.entries(getRecordSubcategoryAmounts(record))
+        : [[null, Number(record.amount) || 0]];
+      shares.forEach(([subcategory, amount]) => {
+        const key = summaryTableSubcategoryKey(record.category, subcategory === null ? null : subcategory);
+        if (!columnsByKey.has(key)) return;
+        if (!cellsByDate.has(record.date)) cellsByDate.set(record.date, new Map());
+        const dateCells = cellsByDate.get(record.date);
+        if (!dateCells.has(key)) dateCells.set(key, []);
+        dateCells.get(key).push({ record, amount });
+      });
+    });
+
+    const $head = $('#summaryDailyTable thead').empty();
+    const $groupRow = $('<tr></tr>');
+    const $subcategoryRow = $('<tr></tr>');
+    $groupRow.append('<th scope="col" rowspan="2" class="summary-date">Date</th>');
+    groups.forEach(group => {
+      if (group.columns.length === 1 && group.columns[0].categoryOnly) {
+        $groupRow.append(
+          $('<th scope="col" rowspan="2"></th>').text(`${group.category.icon} ${group.category.label}`)
+        );
+        return;
+      }
+      $groupRow.append(
+        $('<th scope="col"></th>').attr('colspan', group.columns.length)
+          .text(`${group.category.icon} ${group.category.label}`)
+      );
+      group.columns.forEach(column => {
+        $subcategoryRow.append($('<th scope="col"></th>').text(column.label));
+      });
+    });
+    if (columns.length === 0) {
+      $groupRow.append('<th scope="col" rowspan="2">No matching columns</th>');
+      $('#summaryTableEmptyNotice').removeClass('d-none');
+    } else {
+      $('#summaryTableEmptyNotice').addClass('d-none');
+    }
+    $head.append($groupRow, $subcategoryRow);
+
+    const $body = $('#summaryDailyTable tbody').empty();
+    const numericYear = Number(year);
+    const numericMonth = month === 'all' ? null : Number(month);
+    const dayCount = numericMonth === null
+      ? (isLeapYear(numericYear) ? 366 : 365)
+      : new Date(numericYear, numericMonth, 0).getDate();
+    const days = Array.from({ length: dayCount }, (_, index) => index + 1);
+    if (summaryTableDateOrder === 'desc') days.reverse();
+    days.forEach(day => {
+      const date = new Date(numericYear, numericMonth === null ? 0 : numericMonth - 1, day);
+      const dateKey = [
+        numericYear,
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(day).padStart(2, '0')
+      ].join('-');
+      const $row = $('<tr></tr>').append(
+        $('<th scope="row" class="summary-date"></th>')
+          .text(date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))
+      );
+      const dateCells = cellsByDate.get(dateKey);
+      if (columns.length === 0) {
+        $row.append('<td class="text-secondary">—</td>');
+      } else {
+        columns.forEach(column => {
+          const $cell = $('<td></td>');
+          const entries = dateCells && dateCells.get(column.key);
+          if (!entries || entries.length === 0) {
+            $cell.text('—');
+          } else {
+            entries.forEach(({ record, amount }) => {
+              const description = record.desc || getCategory(record.category).label;
+              const value = formatRp(amount);
+              const visibleText = [];
+              const $button = $('<button type="button" class="summary-table-record"></button>')
+                .attr('data-id', String(record.id));
+              if (summaryTableDisplayMode !== 'value') {
+                $button.append($('<span class="summary-table-description"></span>').text(description));
+                visibleText.push(description);
+              }
+              if (summaryTableDisplayMode !== 'description') {
+                $button.append($('<span class="d-block small text-secondary"></span>').text(value));
+                visibleText.push(value);
+              }
+              $button.attr('title', visibleText.join(' · ')).attr('aria-label', visibleText.join(', '));
+              $cell.append($button);
+            });
+          }
+          $row.append($cell);
+        });
+      }
+      $body.append($row);
+    });
+  }
+
   function renderSummary() {
     const y = $('#summaryYear').val();
     const m = $('#summaryMonth').val();
@@ -1330,6 +1745,7 @@ $(function() {
     });
     if (subHtml) { $('#subBreakdown').html(subHtml); $('#subBreakdownSection').show(); }
     else { $('#subBreakdownSection').hide(); }
+    renderSummaryDailyTable(periodRecs, y, m);
   }
 
   /* ========== ADD CATEGORY (top form) ========== */
@@ -1582,6 +1998,8 @@ $(function() {
     }
     refreshYearOptions();
     renderCategoryChips();
+    renderHistoryCategoryFilter();
+    renderSummaryTableFilterMenus();
     renderHistory();
     renderSummary();
     renderCategoryList();
@@ -1619,6 +2037,7 @@ $(function() {
     /* ===== Events ===== */
     $('#entryForm').on('submit', submitForm);
     $('#cancelEditBtn').on('click', resetForm);
+    $('#clearFormBtn').on('click', resetForm);
 
     $('#connectBtn').on('click', function() {
       if (accessToken) {
@@ -1638,7 +2057,79 @@ $(function() {
     $('#saveDropboxBtn').on('click', saveDropbox);
 
     $('#historyYear, #historyMonth').on('change', renderHistory);
+    $('#historyCategoryFilterMenu').on('change', 'input[data-history-category-all]', function() {
+      historyCategoryFilter = this.checked ? null : [];
+      updateHistoryCategoryFilterSelection();
+      renderHistory();
+    }).on('change', 'input[data-history-category-id]', function() {
+      const id = String($(this).attr('data-history-category-id'));
+      const selected = historyCategoryFilter === null
+        ? categories.map(category => String(category.id))
+        : [...historyCategoryFilter];
+      const index = selected.indexOf(id);
+      if (this.checked && index < 0) selected.push(id);
+      else if (!this.checked && index >= 0) selected.splice(index, 1);
+      historyCategoryFilter = selected.length === categories.length && categories.length > 0
+        ? null
+        : selected;
+      updateHistoryCategoryFilterSelection();
+      renderHistory();
+    });
     $('#summaryYear, #summaryMonth').on('change', renderSummary);
+    $('#summaryTableCategoryMenu').on('change', 'input[data-summary-category-all]', function() {
+      summaryTableCategoryFilter = this.checked ? null : [];
+      updateSummaryTableFilterSelection();
+      renderSummary();
+    }).on('change', 'input[data-summary-category-id]', function() {
+      const id = String($(this).attr('data-summary-category-id'));
+      const selected = summaryTableCategoryFilter === null
+        ? categories.map(category => String(category.id))
+        : [...summaryTableCategoryFilter];
+      const index = selected.indexOf(id);
+      if (this.checked && index < 0) selected.push(id);
+      else if (!this.checked && index >= 0) selected.splice(index, 1);
+      summaryTableCategoryFilter = selected.length === categories.length && categories.length > 0
+        ? null
+        : selected;
+      updateSummaryTableFilterSelection();
+      renderSummary();
+    });
+    $('#summaryTableSubcategoryMenu').on('change', 'input[data-summary-subcategory-all]', function() {
+      summaryTableSubcategoryFilter = this.checked ? null : [];
+      updateSummaryTableFilterSelection();
+      renderSummary();
+    }).on('change', 'input[data-summary-subcategory-key]', function() {
+      const key = $(this).attr('data-summary-subcategory-key');
+      const selected = summaryTableSubcategoryFilter === null
+        ? getSummaryTableSubcategoryKeys()
+        : [...summaryTableSubcategoryFilter];
+      const index = selected.indexOf(key);
+      if (this.checked && index < 0) selected.push(key);
+      else if (!this.checked && index >= 0) selected.splice(index, 1);
+      const allKeys = getSummaryTableSubcategoryKeys();
+      summaryTableSubcategoryFilter = selected.length === allKeys.length && allKeys.length > 0
+        ? null
+        : selected;
+      updateSummaryTableFilterSelection();
+      renderSummary();
+    });
+    $('#summaryTableShowEmpty').on('change', function() {
+      summaryTableShowEmpty = this.checked;
+      renderSummary();
+    });
+    $('#summaryTableDisplayMode').on('change', function() {
+      summaryTableDisplayMode = this.value;
+      renderSummary();
+    });
+    $('#summaryTableDateOrder').on('change', function() {
+      summaryTableDateOrder = this.value;
+      renderSummary();
+    });
+    $('#summaryDailyTable').on('click', '.summary-table-record', function() {
+      const id = String($(this).attr('data-id'));
+      const record = records.find(item => String(item.id) === id);
+      if (record) fillForm(record);
+    });
 
     $('#restoreDefaultsBtn').on('click', restoreDefaults);
 
@@ -1728,6 +2219,36 @@ $(function() {
     if (accessToken) await loadAllFromDropbox();
   }
 
+  function initSmartTabBar() {
+    const tabs = document.getElementById('mainTabs');
+    const navbar = document.querySelector('.navbar.sticky-top');
+    let previousScrollY = window.scrollY;
+    let scrollFramePending = false;
+
+    const updateOffset = () => {
+      if (navbar) {
+        document.documentElement.style.setProperty('--finance-navbar-height', navbar.offsetHeight + 'px');
+      }
+    };
+    updateOffset();
+    window.addEventListener('resize', updateOffset);
+    window.addEventListener('scroll', function() {
+      if (scrollFramePending) return;
+      scrollFramePending = true;
+      window.requestAnimationFrame(function() {
+        const currentScrollY = window.scrollY;
+        if (currentScrollY <= 10 || currentScrollY < previousScrollY) {
+          tabs.classList.remove('nav-hidden');
+        } else if (currentScrollY > previousScrollY) {
+          tabs.classList.add('nav-hidden');
+        }
+        previousScrollY = currentScrollY;
+        scrollFramePending = false;
+      });
+    }, { passive: true });
+  }
+
+  initSmartTabBar();
   init();
   window.addEventListener('pageshow', resetForm);
 });
