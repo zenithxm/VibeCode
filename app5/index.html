@@ -63,6 +63,7 @@
         <div class="mb-3" id="subcategoryGroup" style="display:none;">
           <label class="form-label" id="subcategoryLabel">Detail</label>
           <div id="subcategoryChips" class="d-flex flex-wrap gap-2"></div>
+          <div id="splitPreview" class="mt-2" style="display:none;"></div>
         </div>
 
         <div class="mb-3">
@@ -72,7 +73,7 @@
 
         <div class="mb-3">
           <label class="form-label">Amount (Rp)</label>
-          <input type="number" id="fAmount" class="form-control" placeholder="25000" inputmode="decimal" step="0.01" min="0" required>
+          <input type="number" id="fAmount" class="form-control" placeholder="0 (leave blank for diary)" inputmode="decimal" step="0.01" min="0">
         </div>
 
         <div class="mb-3" id="detailSection" style="display:none;">
@@ -130,7 +131,6 @@
     <!-- ========== SETTINGS ========== -->
     <div class="tab-pane fade" id="tab-settings">
 
-      <!-- Manage Categories (collapsible, open by default) -->
       <div class="card mb-3">
         <div class="card-header d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#collapseCategories" role="button" aria-expanded="true" aria-controls="collapseCategories">
           <span>Manage Categories</span><span>▾</span>
@@ -142,7 +142,6 @@
               <button id="restoreDefaultsBtn" class="btn btn-sm btn-outline-secondary">↺ Restore Default</button>
             </div>
 
-            <!-- Add new category form -->
             <div class="card mb-3">
               <div class="card-header">Add New Category</div>
               <div class="card-body">
@@ -185,7 +184,6 @@
         </div>
       </div>
 
-      <!-- JSON Editor (collapsible, closed by default) -->
       <div class="card mb-3">
         <div class="card-header d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#collapseJson" role="button" aria-expanded="false" aria-controls="collapseJson">
           <span>JSON Editor</span><span>▾</span>
@@ -237,7 +235,6 @@ $(function() {
   const APP_KEY            = 'hrxfrcq435yhye9'; // ← replace with your App Key
   const REDIRECT_URI       = location.origin + location.pathname;
 
-  /* ========== DETAIL TYPES ========== */
   const DETAIL_TYPES = {
     value:     { label: '💡 Value received' },
     qty:       { label: '📊 Quantity received' },
@@ -250,7 +247,6 @@ $(function() {
     notes:     { label: '📝 Notes' },
   };
 
-  /* ========== DEFAULT CATEGORIES ========== */
   const DEFAULT_CATEGORIES = [
     { id: 'food',          label: 'Food & Drink',   icon: '🍽️', color: '#f59e0b',
       subs: ['Breakfast','Lunch','Dinner','Fruit','Snack','Drink'],
@@ -282,7 +278,8 @@ $(function() {
   let records = [], categories = [];
   let dropboxDirty = false;
   let editingId = null;
-  let selectedCategory = null, selectedSubcategory = null;
+  let selectedCategory = null;
+  let selectedSubcategories = []; // array of sub names
   let inlineEditId = null;
   let previewCounter = 0;
   let jsonWhich = 'records';
@@ -329,6 +326,48 @@ $(function() {
     if (rec.payment) parts.push(`💳 ${rec.payment}`);
     if (rec.reference) parts.push(`🔖 ${rec.reference}`);
     return parts.join(' · ');
+  }
+
+  /* ========== SUBCATEGORY HELPERS ========== */
+  function getRecordSubcategories(rec) {
+    if (Array.isArray(rec.subcategories) && rec.subcategories.length > 0) return rec.subcategories;
+    if (rec.subcategory) return [rec.subcategory];  // legacy single-string
+    return [];
+  }
+
+  function getRecordSubcategoryAmounts(rec) {
+    const subs = getRecordSubcategories(rec);
+    if (subs.length === 0) return {};
+    const per = rec.amount / subs.length;
+    const out = {};
+    subs.forEach(s => { out[s] = (out[s] || 0) + per; });
+    return out;
+  }
+
+  function getRecordSubcategoryLabel(rec) {
+    return getRecordSubcategories(rec).join(' + ');
+  }
+
+  function migrateRecordsToSubcategories() {
+    records.forEach(r => {
+      if (r.subcategory && !Array.isArray(r.subcategories)) {
+        r.subcategories = [r.subcategory];
+      }
+      if (r.subcategory) delete r.subcategory;
+      if (r.subcategorySplit) {
+        r.subcategories = Object.keys(r.subcategorySplit);
+        delete r.subcategorySplit;
+      }
+    });
+  }
+
+  /* ========== SORT ========== */
+  function sortRecordsInPlace() {
+    records.sort((a, b) => {
+      const da = a.date || '';
+      const db = b.date || '';
+      return da < db ? -1 : da > db ? 1 : 0;
+    });
   }
 
   /* ========== DETAIL FIELD BUILDERS ========== */
@@ -428,6 +467,7 @@ $(function() {
 
   /* ========== LOCAL STORAGE ========== */
   function persistLocal() {
+    sortRecordsInPlace();
     try {
       localStorage.setItem('finance_records_v1', JSON.stringify(records));
       localStorage.setItem('finance_categories_v1', JSON.stringify(categories));
@@ -465,6 +505,9 @@ $(function() {
       const r = JSON.parse(localStorage.getItem('finance_records_v1') || '[]');
       records = Array.isArray(r) ? r : [];
     } catch(e) { records = []; }
+
+    migrateRecordsToSubcategories();
+    sortRecordsInPlace();
 
     let loaded = null;
     try {
@@ -583,6 +626,7 @@ $(function() {
       if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
         const list = recRes.value.records || recRes.value;
         records = list.map(r => { if (!r.id) r.id = uid(); return r; });
+        migrateRecordsToSubcategories();
       }
 
       if (catRes.status === 'fulfilled' && catRes.value) {
@@ -610,6 +654,7 @@ $(function() {
     $btn.prop('disabled', true).text('⏳');
     try {
       await ensureToken();
+      sortRecordsInPlace();
       await Promise.all([
         uploadFile(DROPBOX_RECORDS, records),
         uploadFile(DROPBOX_CATEGORIES, categories),
@@ -729,9 +774,9 @@ $(function() {
     });
   }
 
-  function selectCategory(id) {
+  function selectCategory(id, keepSubcategories = false) {
     selectedCategory = id;
-    selectedSubcategory = null;
+    if (!keepSubcategories) selectedSubcategories = [];
     renderCategoryChips();
 
     const cat = getCategory(id);
@@ -743,6 +788,7 @@ $(function() {
     } else {
       $('#subcategoryGroup').hide();
       $('#subcategoryChips').empty();
+      $('#splitPreview').hide().empty();
     }
 
     const detailKeys = cat.details || [];
@@ -759,17 +805,22 @@ $(function() {
   function renderSubChips(subs) {
     const $c = $('#subcategoryChips').empty();
     subs.forEach(sub => {
-      const active = selectedSubcategory === sub;
+      const selected = selectedSubcategories.includes(sub);
       $c.append(
         $('<button type="button" class="btn btn-sm rounded-pill"></button>')
-          .addClass(active ? 'btn-primary' : 'btn-outline-secondary')
+          .addClass(selected ? 'btn-primary' : 'btn-outline-secondary')
           .attr('data-sub', sub).text(sub)
       );
     });
-    $c.off('click').on('click', 'button', function() {
-      selectedSubcategory = $(this).data('sub');
-      renderSubChips(subs);
-    });
+    renderSplitPreview();
+  }
+
+  function renderSplitPreview() {
+    const $p = $('#splitPreview');
+    if (selectedSubcategories.length < 2) { $p.hide().empty(); return; }
+    const amount = Number($('#fAmount').val()) || 0;
+    const per = amount / selectedSubcategories.length;
+    $p.html(`<span class="small text-secondary">${selectedSubcategories.join(' + ')} → ${formatRp(amount)} ÷ ${selectedSubcategories.length} = ${formatRp(per)} each</span>`).show();
   }
 
   function renderDetailFields(detailKeys) {
@@ -785,10 +836,13 @@ $(function() {
   function resetForm() {
     $('#entryForm')[0].reset();
     $('#fDate').val(new Date().toISOString().split('T')[0]);
-    selectedCategory = null; selectedSubcategory = null; editingId = null;
+    selectedCategory = null;
+    selectedSubcategories = [];
+    editingId = null;
     renderCategoryChips();
     $('#subcategoryGroup').hide();
     $('#subcategoryChips').empty();
+    $('#splitPreview').hide().empty();
     $('#detailFieldsContainer').empty();
     $('#detailCountBadge').text('0');
     $('#detailSection').hide();
@@ -807,8 +861,9 @@ $(function() {
     rec.desc = txt('#fDesc');
     rec.amount = num('#fAmount');
 
-    if (selectedSubcategory) rec.subcategory = selectedSubcategory;
-    else delete rec.subcategory;
+    if (selectedSubcategories.length > 0) rec.subcategories = [...selectedSubcategories];
+    else delete rec.subcategories;
+    delete rec.subcategory;
 
     if ($('#dValue').length)     { const v = num('#dValue'); if (v) rec.value = v; else delete rec.value; }
     if ($('#dQty').length)       { const v = num('#dQty'); if (v) { rec.qty = v; rec.qtyUnit = txt('#dQtyUnit'); } else { delete rec.qty; delete rec.qtyUnit; } }
@@ -834,11 +889,10 @@ $(function() {
     else if (categories[0]) selectCategory(categories[0].id);
     else { selectedCategory = null; renderCategoryChips(); }
 
-    if (rec.subcategory) {
-      selectedSubcategory = rec.subcategory;
-      const cat = getCategory(selectedCategory);
-      if (cat.subs && cat.subs.length) renderSubChips(cat.subs);
-    }
+    // Restore subcategories (selectCategory above resets the array)
+    selectedSubcategories = getRecordSubcategories(rec);
+    const cat = getCategory(selectedCategory);
+    if (cat.subs && cat.subs.length) renderSubChips(cat.subs);
 
     $('#dValue').val(rec.value || '');
     $('#dQty').val(rec.qty || '');
@@ -869,7 +923,7 @@ $(function() {
     const rec = getFormRecord();
     if (!rec.date) return showToast('Date is required', 'danger');
     if (!rec.category) return showToast('Please select a category first', 'danger');
-    if (!rec.amount || rec.amount <= 0) return showToast('Amount must be greater than 0', 'danger');
+    if (rec.amount < 0) return showToast('Amount cannot be negative', 'danger');
 
     if (editingId) {
       const idx = records.findIndex(r => r.id === editingId);
@@ -918,12 +972,12 @@ $(function() {
         <span class="small text-secondary">${formatRp(dayTotal)}</span>
       </div>`);
 
-      dayRecs.sort((a,b) => (b.amount || 0) - (a.amount || 0));
       dayRecs.forEach(r => {
         const cat = getCategory(r.category);
         const detail = formatDetail(r);
         const desc = r.desc || cat.label;
-        const catLine = r.subcategory ? `${cat.label} · ${r.subcategory}` : cat.label;
+        const subLabel = getRecordSubcategoryLabel(r);
+        const catLine = subLabel ? `${cat.label} · ${subLabel}` : cat.label;
         $group.append(`<div class="tx-card card mb-2" data-id="${r.id}">
           <div class="card-body py-2 px-3 d-flex align-items-center gap-2">
             <div class="fs-4">${cat.icon}</div>
@@ -1018,10 +1072,16 @@ $(function() {
 
     let subHtml = '';
     categories.filter(c => c.subs && c.subs.length > 0).forEach(cat => {
-      const catRecs = periodRecs.filter(r => r.category === cat.id && r.subcategory);
+      const catRecs = periodRecs.filter(r => r.category === cat.id);
       if (catRecs.length === 0) return;
       const bySub = {};
-      catRecs.forEach(r => { bySub[r.subcategory] = (bySub[r.subcategory] || 0) + (r.amount || 0); });
+      catRecs.forEach(r => {
+        const amounts = getRecordSubcategoryAmounts(r);
+        Object.entries(amounts).forEach(([sub, amt]) => {
+          bySub[sub] = (bySub[sub] || 0) + amt;
+        });
+      });
+      if (Object.keys(bySub).length === 0) return;
       const entries = Object.entries(bySub).sort((a,b) => b[1] - a[1]);
       const maxV = entries[0][1];
       subHtml += `<h6 class="text-secondary small mt-3 mb-2">${cat.icon} ${escapeHtml(cat.label)}</h6>`;
@@ -1212,7 +1272,7 @@ $(function() {
     if (inlineEditId === id) inlineEditId = null;
     categories = categories.filter(c => c.id !== id);
     if (count > 0 && id !== 'other') {
-      records.forEach(r => { if (r.category === id) { r.category = 'other'; delete r.subcategory; } });
+      records.forEach(r => { if (r.category === id) { r.category = 'other'; delete r.subcategories; delete r.subcategory; } });
     }
     persistLocal();
     markDirty();
@@ -1257,6 +1317,7 @@ $(function() {
       records = parsed
         .filter(r => r && typeof r === 'object')
         .map(r => { if (!r.id) r.id = uid(); return r; });
+      migrateRecordsToSubcategories();
       if (editingId && !records.find(r => r.id === editingId)) resetForm();
       persistLocal();
       markDirty();
@@ -1281,9 +1342,10 @@ $(function() {
   function renderAll() {
     if (selectedCategory && !categories.find(c => c.id === selectedCategory)) {
       selectedCategory = null;
-      selectedSubcategory = null;
+      selectedSubcategories = [];
       $('#subcategoryGroup').hide();
       $('#subcategoryChips').empty();
+      $('#splitPreview').hide().empty();
       $('#detailFieldsContainer').empty();
       $('#detailCountBadge').text('0');
       $('#detailSection').hide();
@@ -1350,6 +1412,17 @@ $(function() {
     $('#summaryYear, #summaryMonth').on('change', renderSummary);
 
     $('#restoreDefaultsBtn').on('click', restoreDefaults);
+
+    /* Subcategory multi-select (delegated) */
+    $('#subcategoryChips').on('click', 'button[data-sub]', function() {
+      const sub = $(this).data('sub');
+      const i = selectedSubcategories.indexOf(sub);
+      if (i >= 0) selectedSubcategories.splice(i, 1);
+      else selectedSubcategories.push(sub);
+      const cat = getCategory(selectedCategory);
+      renderSubChips(cat.subs || []);
+    });
+    $('#fAmount').on('input', renderSplitPreview);
 
     /* Add Category form */
     $('#addCatBtn').on('click', addCategory);
