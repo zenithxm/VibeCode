@@ -13,6 +13,13 @@
     .detail-preview { pointer-events: none; opacity: 0.9; }
     .card-header[data-bs-toggle] { cursor: pointer; user-select: none; }
     .json-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .month-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+    .month-picker [data-month="all"] { grid-column: 1 / -1; }
+    .summary-category-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
+    .summary-category-option { display: flex; align-items: center; justify-content: center; min-height: 2.5rem; margin: 0; padding: .375rem; border-radius: var(--bs-border-radius); cursor: pointer; }
+    .summary-category-option:hover { background: var(--bs-secondary-bg); }
+    .summary-category-option .form-check-input { margin: 0; }
+    .summary-category-icon { font-size: 1.25rem; line-height: 1; }
     .dropbox-progress { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.7); }
     .dropbox-progress .card { width: min(100%, 440px); }
     .progress-step-indicator { width: 2rem; height: 2rem; }
@@ -153,8 +160,15 @@
     <!-- ========== HISTORY ========== -->
     <div class="tab-pane fade" id="tab-history">
       <div class="row g-2 mb-3">
-        <div class="col-6"><select id="historyYear" class="form-select"></select></div>
-        <div class="col-6"><select id="historyMonth" class="form-select"></select></div>
+        <div class="col-12"><select id="historyYear" class="form-select" aria-label="History year"></select></div>
+        <div class="col-12">
+          <div class="dropdown">
+            <button id="historyMonthBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" aria-expanded="false">All</button>
+            <div class="dropdown-menu w-100 p-2" aria-labelledby="historyMonthBtn">
+              <div id="historyMonthPicker" class="month-picker" role="group" aria-label="History month"></div>
+            </div>
+          </div>
+        </div>
         <div class="col-12">
           <div class="dropdown">
             <button id="historyCategoryFilterBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
@@ -170,8 +184,15 @@
     <!-- ========== SUMMARY ========== -->
     <div class="tab-pane fade" id="tab-summary">
       <div class="row g-2 mb-3">
-        <div class="col-6"><select id="summaryYear" class="form-select"></select></div>
-        <div class="col-6"><select id="summaryMonth" class="form-select"></select></div>
+        <div class="col-12"><select id="summaryYear" class="form-select" aria-label="Summary year"></select></div>
+        <div class="col-12">
+          <div class="dropdown">
+            <button id="summaryMonthBtn" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" aria-expanded="false">All</button>
+            <div class="dropdown-menu w-100 p-2" aria-labelledby="summaryMonthBtn">
+              <div id="summaryMonthPicker" class="month-picker" role="group" aria-label="Summary month"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="row g-2 mb-4">
@@ -436,6 +457,7 @@ $(function() {
   let editingId = null;
   let selectedCategory = null;
   let selectedSubcategories = []; // array of sub names
+  const monthFilters = { history: 'all', summary: 'all' };
   let historyCategoryFilter = null;
   let summaryTableCategoryFilter = null;
   let summaryTableSubcategoryFilter = null;
@@ -1109,16 +1131,35 @@ $(function() {
     return [Math.min(...years), Math.max(...years)];
   }
 
-  function populateMonthSelect($sel) {
-    $sel.empty();
-    $sel.append(new Option('All', 'all'));
-    MONTH_NAMES.forEach((n, i) => $sel.append(new Option(n, String(i + 1))));
+  function populateMonthPicker($picker, filter) {
+    $picker.empty();
+    [['all', 'All'], ...MONTH_NAMES.map((name, index) => [String(index + 1), name])]
+      .forEach(([value, label]) => {
+        const selected = monthFilters[filter] === value;
+        $picker.append(
+          $('<button type="button" class="btn btn-sm btn-outline-secondary"></button>')
+            .attr('data-month', value)
+            .attr('aria-pressed', String(selected))
+            .toggleClass('active', selected)
+            .text(label)
+        );
+      });
+  }
+
+  function updateMonthPicker(filter) {
+    const selectedMonth = monthFilters[filter];
+    const label = selectedMonth === 'all' ? 'All' : MONTH_NAMES[Number(selectedMonth) - 1];
+    $(`#${filter}MonthBtn`).text(label);
+    $(`#${filter}MonthPicker [data-month]`).each(function() {
+      const selected = $(this).attr('data-month') === selectedMonth;
+      $(this).toggleClass('active', selected).attr('aria-pressed', String(selected));
+    });
   }
 
   function refreshYearOptions() {
     const [minY, maxY] = getYearRange();
-    [['#historyYear', '#historyMonth'], ['#summaryYear', '#summaryMonth']].forEach(([ySel, mSel]) => {
-      const $y = $(ySel), $m = $(mSel);
+    [['history', '#historyYear'], ['summary', '#summaryYear']].forEach(([filter, ySel]) => {
+      const $y = $(ySel);
       const prev = $y.val();
       $y.empty();
       for (let y = maxY; y >= minY; y--) $y.append(new Option(String(y), String(y)));
@@ -1126,8 +1167,9 @@ $(function() {
         $y.val(prev);
       } else {
         $y.val(String(maxY));
-        $m.val('all');
+        monthFilters[filter] = 'all';
       }
+      updateMonthPicker(filter);
     });
   }
 
@@ -1138,14 +1180,16 @@ $(function() {
     const y = (cy >= minY && cy <= maxY) ? cy : maxY;
     const m = (y === cy) ? String(cm) : 'all';
     $('#historyYear').val(String(y));
-    $('#historyMonth').val(m);
+    monthFilters.history = m;
+    updateMonthPicker('history');
     $('#summaryYear').val(String(y));
-    $('#summaryMonth').val(m);
+    monthFilters.summary = m;
+    updateMonthPicker('summary');
   }
 
   function initDateFilters() {
-    populateMonthSelect($('#historyMonth'));
-    populateMonthSelect($('#summaryMonth'));
+    populateMonthPicker($('#historyMonthPicker'), 'history');
+    populateMonthPicker($('#summaryMonthPicker'), 'summary');
     refreshYearOptions();
     setDefaultDateFilters();
   }
@@ -1442,7 +1486,7 @@ $(function() {
 
   function renderHistory() {
     const y = $('#historyYear').val();
-    const m = $('#historyMonth').val();
+    const m = monthFilters.history;
     const filtered = records.filter(r => {
       if (!r.date) return false;
       if (y && r.date.slice(0, 4) !== String(y)) return false;
@@ -1541,13 +1585,16 @@ $(function() {
     return subcategories;
   }
 
+  function getSummaryTableSubcategoryGroups() {
+    return categories
+      .map(category => ({ category, subcategories: getSummaryTableSubcategories(category) }))
+      .filter(group => group.subcategories.length > 0);
+  }
+
   function getSummaryTableSubcategoryKeys() {
-    const keys = [];
-    categories.forEach(category => {
-      getSummaryTableSubcategories(category).forEach(sub => keys.push(summaryTableSubcategoryKey(category.id, sub)));
-      keys.push(summaryTableSubcategoryKey(category.id, null));
-    });
-    return Array.from(new Set(keys));
+    return getSummaryTableSubcategoryGroups().flatMap(({ category, subcategories }) => [
+      ...subcategories.map(sub => summaryTableSubcategoryKey(category.id, sub))
+    ]);
   }
 
   function updateSummaryTableFilterSelection() {
@@ -1616,14 +1663,18 @@ $(function() {
         .append('<input type="checkbox" class="form-check-input mt-0" data-summary-category-all>')
         .append($('<span></span>').text('All categories'))
     ).append('<div class="dropdown-divider"></div>');
+    const $categoryOptions = $('<div class="summary-category-options"></div>');
     categories.forEach(category => {
-      $categoryMenu.append(
-        $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
-          .append($('<input type="checkbox" class="form-check-input mt-0">')
-            .attr('data-summary-category-id', String(category.id)))
-          .append($('<span></span>').text(`${category.icon} ${category.label}`))
+      $categoryOptions.append(
+        $('<label class="summary-category-option"></label>')
+          .attr('title', category.label)
+          .append($('<input type="checkbox" class="form-check-input">')
+            .attr('data-summary-category-id', String(category.id))
+            .attr('aria-label', category.label))
+          .append($('<span class="summary-category-icon" aria-hidden="true"></span>').text(category.icon))
       );
     });
+    $categoryMenu.append($categoryOptions);
 
     const $subcategoryMenu = $('#summaryTableSubcategoryMenu').empty();
     $subcategoryMenu.append(
@@ -1631,12 +1682,12 @@ $(function() {
         .append('<input type="checkbox" class="form-check-input mt-0" data-summary-subcategory-all>')
         .append($('<span></span>').text('All subcategories'))
     ).append('<div class="dropdown-divider"></div>');
-    categories.forEach(category => {
+    getSummaryTableSubcategoryGroups().forEach(({ category, subcategories }) => {
       $subcategoryMenu.append(
         $('<div class="small fw-semibold text-secondary px-3 pt-2"></div>')
           .text(`${category.icon} ${category.label}`)
       );
-      getSummaryTableSubcategories(category).forEach(sub => {
+      subcategories.forEach(sub => {
         $subcategoryMenu.append(
           $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
             .append($('<input type="checkbox" class="form-check-input mt-0">')
@@ -1644,12 +1695,6 @@ $(function() {
             .append($('<span></span>').text(sub))
         );
       });
-      $subcategoryMenu.append(
-        $('<label class="form-check d-flex align-items-center gap-2 px-3 py-1"></label>')
-          .append($('<input type="checkbox" class="form-check-input mt-0">')
-            .attr('data-summary-subcategory-key', summaryTableSubcategoryKey(category.id, null)))
-          .append($('<span></span>').text('No subcategory'))
-      );
     });
     updateSummaryTableFilterSelection();
   }
@@ -1896,7 +1941,7 @@ $(function() {
 
   function renderSummary() {
     const y = $('#summaryYear').val();
-    const m = $('#summaryMonth').val();
+    const m = monthFilters.summary;
     if (!y) return;
 
     const year = Number(y);
@@ -2292,7 +2337,12 @@ $(function() {
     });
     $('#saveDropboxBtn').on('click', saveDropbox);
 
-    $('#historyYear, #historyMonth').on('change', renderHistory);
+    $('#historyYear').on('change', renderHistory);
+    $('#historyMonthPicker').on('click', '[data-month]', function() {
+      monthFilters.history = String($(this).attr('data-month'));
+      updateMonthPicker('history');
+      renderHistory();
+    });
     $('#historyCategoryFilterMenu').on('change', 'input[data-history-category-all]', function() {
       historyCategoryFilter = this.checked ? null : [];
       updateHistoryCategoryFilterSelection();
@@ -2311,7 +2361,12 @@ $(function() {
       updateHistoryCategoryFilterSelection();
       renderHistory();
     });
-    $('#summaryYear, #summaryMonth').on('change', renderSummary);
+    $('#summaryYear').on('change', renderSummary);
+    $('#summaryMonthPicker').on('click', '[data-month]', function() {
+      monthFilters.summary = String($(this).attr('data-month'));
+      updateMonthPicker('summary');
+      renderSummary();
+    });
     $('#summaryTableCategoryMenu').on('change', 'input[data-summary-category-all]', function() {
       summaryTableCategoryFilter = this.checked ? null : [];
       updateSummaryTableFilterSelection();
