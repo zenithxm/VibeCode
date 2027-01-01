@@ -1807,13 +1807,15 @@ $(function() {
     groups.forEach(group => {
       if (group.columns.length === 1 && group.columns[0].categoryOnly) {
         $groupRow.append(
-          $('<th scope="col" rowspan="2"></th>').text(`${group.category.icon} ${group.category.label}`)
+          //$('<th scope="col" rowspan="2"></th>').text(`${group.category.icon} ${group.category.label}`)
+          $('<th scope="col" class="align-middle text-center" rowspan="2"></th>').text(`${group.category.icon}`)
         );
         return;
       }
       $groupRow.append(
-        $('<th scope="col"></th>').attr('colspan', group.columns.length)
-          .text(`${group.category.icon} ${group.category.label}`)
+        $('<th scope="col" class="align-middle text-center"></th>').attr('colspan', group.columns.length)
+          //.text(`${group.category.icon} ${group.category.label}`)
+          .text(`${group.category.icon}`)
       );
       group.columns.forEach(column => {
         $subcategoryRow.append($('<th scope="col"></th>').text(column.label));
