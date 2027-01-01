@@ -24,8 +24,8 @@
       #mainTabs { transition: none; }
     }
     .summary-table-scroll { max-height: 70vh; }
-    #summaryDailyTable { min-width: max-content; }
-    #summaryDailyTable th, #summaryDailyTable td { min-width: 8rem; }
+    #summaryDailyTable { width: max-content; min-width: 0; }
+    #summaryDailyTable th, #summaryDailyTable td { min-width: 0; }
     #summaryDailyTable .summary-date { position: sticky; left: 0; z-index: 3; min-width: 7rem; background: var(--bs-body-bg); }
     #summaryDailyTable thead th { position: sticky; top: 0; z-index: 2; white-space: nowrap; background: var(--bs-tertiary-bg); }
     #summaryDailyTable thead tr:nth-child(2) th { top: 2.5rem; }
@@ -137,6 +137,12 @@
           <div class="card card-body" id="detailFieldsContainer"></div>
         </div>
 
+        <div class="mb-3" id="electricityBalanceSection" style="display:none;">
+          <label class="form-label" for="electricityBalance">Current morning balance (kWh)</label>
+          <input type="text" id="electricityBalance" class="form-control number-format" placeholder="e.g. 57.82" inputmode="decimal">
+          <div class="form-text">Enter once each morning. If readings are several days apart, the usage for that interval appears on the day before the later reading.</div>
+        </div>
+
         <div class="d-flex gap-2">
           <button type="button" id="clearFormBtn" class="btn btn-outline-secondary">Clear fields</button>
           <button type="submit" id="submitBtn" class="btn btn-primary flex-grow-1">💾 Add Transaction</button>
@@ -190,6 +196,31 @@
         <h6 class="text-secondary text-uppercase small mb-3">Subcategory Breakdown</h6>
         <div id="subBreakdown"></div>
       </div>
+
+      <section id="electricitySummarySection" class="mb-4" style="display:none;">
+        <h6 class="text-secondary text-uppercase small mb-2">Electricity tracking (kWh)</h6>
+        <div class="row g-2">
+          <div class="col-12 col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-secondary">Quota bought</div>
+              <div class="fw-semibold" id="electricityBoughtTotal">—</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-secondary">Usage calculated</div>
+              <div class="fw-semibold" id="electricityUsedTotal">—</div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-secondary">Latest morning balance</div>
+              <div class="fw-semibold" id="electricityLatestBalance">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="form-text mt-2" id="electricitySummaryNote"></div>
+      </section>
 
       <section class="mt-5" id="summaryTableSection">
         <h5 class="mb-1">Daily table</h5>
@@ -418,6 +449,7 @@ $(function() {
 
   /* ========== HELPERS ========== */
   const formatRp = n => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : 'Rp ' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const formatKwh = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
   function formatNumberInput(value) {
     let raw = String(value).replace(/,/g, '').replace(/[^\d.]/g, '');
     const decimal = raw.indexOf('.');
@@ -464,6 +496,8 @@ $(function() {
 
   function formatDetail(rec) {
     const parts = [];
+    const electricityBalance = getElectricityBalance(rec);
+    if (electricityBalance !== null) parts.push(`Morning balance ${formatKwh(electricityBalance)} kWh`);
     if (rec.value) parts.push(`Value ${formatRp(rec.value)}`);
     if (rec.qty) parts.push(`${rec.qty}${rec.qtyUnit ? ' ' + rec.qtyUnit : ''}`);
     if (rec.itemCount && rec.itemSize) parts.push(`${rec.itemCount} × ${rec.itemSize}${rec.itemSizeUnit || ''}`);
@@ -480,6 +514,73 @@ $(function() {
     if (Array.isArray(rec.subcategories) && rec.subcategories.length > 0) return rec.subcategories;
     if (rec.subcategory) return [rec.subcategory];  // legacy single-string
     return [];
+  }
+
+  function isElectricityRecord(rec) {
+    return String(rec.category).toLowerCase() === 'utilities'
+      && getRecordSubcategories(rec).some(sub => String(sub).toLowerCase() === 'electricity');
+  }
+
+  function getElectricityBalance(rec) {
+    if (rec.electricityBalance === undefined || rec.electricityBalance === null || rec.electricityBalance === '') return null;
+    const balance = Number(rec.electricityBalance);
+    return Number.isFinite(balance) && balance >= 0 ? balance : null;
+  }
+
+  function isElectricityBalanceOnlyRecord(rec) {
+    return isElectricityRecord(rec)
+      && getElectricityBalance(rec) !== null
+      && !(Number(rec.amount) > 0)
+      && !(Number(rec.qty) > 0);
+  }
+
+  function getElectricityPurchaseQty(rec) {
+    if (!isElectricityRecord(rec) || !(Number(rec.qty) > 0)) return 0;
+    const unit = String(rec.qtyUnit || '').trim().toLowerCase();
+    return !unit || unit === 'kwh' ? Number(rec.qty) : 0;
+  }
+
+  function buildElectricityDataByDate() {
+    const balances = new Map();
+    const purchases = new Map();
+    records.forEach(rec => {
+      if (!isElectricityRecord(rec)) return;
+      const balance = getElectricityBalance(rec);
+      if (balance !== null) balances.set(rec.date, balance);
+      const quantity = getElectricityPurchaseQty(rec);
+      if (quantity > 0) purchases.set(rec.date, (purchases.get(rec.date) || 0) + quantity);
+    });
+    const usageByDate = new Map();
+    const readingDates = [...balances.keys()].sort();
+    for (let i = 0; i < readingDates.length - 1; i++) {
+      const startDate = readingDates[i];
+      const endDate = readingDates[i + 1];
+      let date = startDate;
+      let usageDate = startDate;
+      let intervalPurchases = 0;
+      while (date < endDate) {
+        intervalPurchases += purchases.get(date) || 0;
+        usageDate = date;
+        date = getNextDateKey(date);
+      }
+      const usage = Math.round(
+        (balances.get(startDate) + intervalPurchases - balances.get(endDate)) * 100
+      ) / 100;
+      usageByDate.set(
+        usageDate,
+        usage < -0.01 ? { status: 'check' } : { status: 'calculated', value: Math.max(0, usage) }
+      );
+    }
+    return { balances, purchases, usageByDate };
+  }
+
+  function getNextDateKey(dateKey) {
+    const [year, month, day] = dateKey.split('-').map(Number);
+    return localDateKey(new Date(year, month - 1, day + 1));
+  }
+
+  function getElectricityUsageForDate(dateKey, electricityData) {
+    return electricityData.usageByDate.get(dateKey) || { status: 'missing' };
   }
 
   function getRecordSubcategoryAmounts(rec) {
@@ -1070,6 +1171,17 @@ $(function() {
     });
   }
 
+  function syncElectricityBalanceField() {
+    const isElectricitySelected = String(selectedCategory).toLowerCase() === 'utilities'
+      && selectedSubcategories.some(sub => String(sub).toLowerCase() === 'electricity');
+    if (isElectricitySelected) {
+      $('#electricityBalanceSection').show();
+    } else {
+      $('#electricityBalanceSection').hide();
+      $('#electricityBalance').val('');
+    }
+  }
+
   function selectCategory(id, keepSubcategories = false) {
     selectedCategory = id;
     if (!keepSubcategories) selectedSubcategories = [];
@@ -1096,6 +1208,7 @@ $(function() {
       $('#detailCountBadge').text('0');
       $('#detailSection').hide();
     }
+    syncElectricityBalanceField();
   }
 
   function renderSubChips(subs) {
@@ -1109,6 +1222,7 @@ $(function() {
       );
     });
     renderSplitPreview();
+    syncElectricityBalanceField();
   }
 
   function renderSplitPreview() {
@@ -1135,6 +1249,7 @@ $(function() {
     selectedCategory = null;
     selectedSubcategories = [];
     editingId = null;
+    syncElectricityBalanceField();
     renderCategoryChips();
     $('#subcategoryGroup').hide();
     $('#subcategoryChips').empty();
@@ -1162,7 +1277,7 @@ $(function() {
     delete rec.subcategory;
 
     ['value','qty','qtyUnit','itemCount','itemSize','itemSizeUnit','usedQty','totalQty',
-      'usageUnit','duration','durationUnit','location','payment','reference','notes']
+      'usageUnit','duration','durationUnit','location','payment','reference','notes','electricityBalance']
       .forEach(key => delete rec[key]);
     if ($('#dValue').length)     { const v = num('#dValue'); if (v) rec.value = v; else delete rec.value; }
     if ($('#dQty').length)       { const v = num('#dQty'); if (v) { rec.qty = v; rec.qtyUnit = txt('#dQtyUnit'); } else { delete rec.qty; delete rec.qtyUnit; } }
@@ -1173,6 +1288,10 @@ $(function() {
     if ($('#dPayment').length)   { const v = txt('#dPayment'); if (v) rec.payment = v; else delete rec.payment; }
     if ($('#dReference').length) { const v = txt('#dReference'); if (v) rec.reference = v; else delete rec.reference; }
     if ($('#fNotes').length)     { const v = txt('#fNotes'); if (v) rec.notes = v; else delete rec.notes; }
+    if ($('#electricityBalance').length && txt('#electricityBalance')) {
+      rec.electricityBalance = num('#electricityBalance');
+      if (!rec.desc && !rec.amount && !rec.qty) rec.desc = 'Morning electricity balance';
+    }
 
     return rec;
   }
@@ -1217,6 +1336,8 @@ $(function() {
     $('#dPayment').val(rec.payment || '');
     $('#dReference').val(rec.reference || '');
     $('#fNotes').val(rec.notes || '');
+    syncElectricityBalanceField();
+    $('#electricityBalance').val(rec.electricityBalance === undefined ? '' : formatNumberInput(rec.electricityBalance));
 
     $('#editBanner').removeClass('d-none');
     $('#submitBtn').text('💾 Update Transaction');
@@ -1244,6 +1365,23 @@ $(function() {
       const idx = records.findIndex(r => r.id === editingId);
       if (idx >= 0) records[idx] = rec;
       showToast('Transaction updated ✓');
+    } else if (isElectricityBalanceOnlyRecord(rec)) {
+      const existingReading = records.find(r =>
+        isElectricityRecord(r) && getElectricityBalance(r) !== null && r.date === rec.date
+      );
+      if (existingReading) {
+        if (isElectricityBalanceOnlyRecord(existingReading)) {
+          rec.id = existingReading.id;
+          const idx = records.findIndex(r => r.id === existingReading.id);
+          records[idx] = rec;
+        } else {
+          existingReading.electricityBalance = rec.electricityBalance;
+        }
+        showToast('Electricity balance updated ✓');
+      } else {
+        records.push(rec);
+        showToast('Electricity balance saved ✓');
+      }
     } else {
       records.push(rec);
       showToast('Transaction added ✓');
@@ -1328,11 +1466,13 @@ $(function() {
 
     sortedDates.forEach(date => {
       const dayRecs = groups[date];
-      const dayTotal = dayRecs.reduce((s,r) => s + (r.amount || 0), 0);
+      const moneyRecs = dayRecs.filter(r => !isElectricityBalanceOnlyRecord(r));
+      const dayTotal = moneyRecs.reduce((s,r) => s + (r.amount || 0), 0);
+      const daySummary = moneyRecs.length > 0 ? formatRp(dayTotal) : 'Electricity balance';
       const $group = $('<div class="mb-4"></div>');
       $group.append(`<div class="d-flex justify-content-between align-items-center mb-2 py-2 border-bottom">
         <span class="small fw-semibold text-uppercase text-secondary">${formatDateLabel(date)}</span>
-        <span class="small text-secondary">${formatRp(dayTotal)}</span>
+        <span class="small text-secondary">${daySummary}</span>
       </div>`);
 
       dayRecs.forEach(r => {
@@ -1341,6 +1481,9 @@ $(function() {
         const desc = r.desc || cat.label;
         const subLabel = getRecordSubcategoryLabel(r);
         const catLine = subLabel ? `${cat.label} · ${subLabel}` : cat.label;
+        const amountLabel = isElectricityBalanceOnlyRecord(r)
+          ? `${formatKwh(getElectricityBalance(r))} kWh`
+          : formatRp(r.amount);
         $group.append(`<div class="tx-card card mb-2" data-id="${r.id}">
           <div class="card-body py-2 px-3 d-flex align-items-center gap-2">
             <div class="fs-4">${cat.icon}</div>
@@ -1349,7 +1492,7 @@ $(function() {
               <div class="small text-secondary">${escapeHtml(catLine)}</div>
               ${detail ? `<div class="small fst-italic text-secondary">${escapeHtml(detail)}</div>` : ''}
             </div>
-            <div class="fw-semibold text-nowrap">${formatRp(r.amount)}</div>
+            <div class="fw-semibold text-nowrap">${amountLabel}</div>
             <button class="btn btn-sm btn-outline-danger tx-del flex-shrink-0" data-id="${r.id}" title="Delete">🗑️</button>
           </div>
         </div>`);
@@ -1369,7 +1512,10 @@ $(function() {
         const rec = records.find(r => r.id === id);
         if (!rec) return;
         const label = rec.desc || getCategory(rec.category).label;
-        if (!confirm(`Delete transaction "${label}" (${formatRp(rec.amount)})?`)) return;
+        const amount = isElectricityBalanceOnlyRecord(rec)
+          ? `${formatKwh(getElectricityBalance(rec))} kWh balance`
+          : formatRp(rec.amount);
+        if (!confirm(`Delete transaction "${label}" (${amount})?`)) return;
         records = records.filter(r => r.id !== id);
         if (editingId === id) resetForm();
         persistLocal();
@@ -1508,6 +1654,54 @@ $(function() {
     updateSummaryTableFilterSelection();
   }
 
+  function renderElectricitySummary(periodRecords, year, month) {
+    const numericMonth = month === 'all' ? null : Number(month);
+    const dayCount = numericMonth === null
+      ? (isLeapYear(Number(year)) ? 366 : 365)
+      : new Date(Number(year), numericMonth, 0).getDate();
+    const trackedRecords = periodRecords.filter(record =>
+      isElectricityRecord(record)
+      && (getElectricityBalance(record) !== null || getElectricityPurchaseQty(record) > 0)
+    );
+    if (trackedRecords.length === 0) {
+      $('#electricitySummarySection').hide();
+      return;
+    }
+
+    const electricityData = buildElectricityDataByDate();
+    const quotaBought = trackedRecords.reduce((sum, record) => sum + getElectricityPurchaseQty(record), 0);
+    const readings = trackedRecords
+      .filter(record => getElectricityBalance(record) !== null)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    let usageTotal = 0;
+    let calculatedDays = 0;
+    let datesToCheck = 0;
+    for (let day = 1; day <= dayCount; day++) {
+      const date = new Date(Number(year), numericMonth === null ? 0 : numericMonth - 1, day);
+      const usage = getElectricityUsageForDate(localDateKey(date), electricityData);
+      if (usage.status === 'calculated') {
+        usageTotal += usage.value;
+        calculatedDays++;
+      } else if (usage.status === 'check') {
+        datesToCheck++;
+      }
+    }
+
+    $('#electricityBoughtTotal').text(`${formatKwh(quotaBought)} kWh`);
+    $('#electricityUsedTotal').text(calculatedDays > 0 ? `${formatKwh(usageTotal)} kWh` : '—');
+    const latestReading = readings[readings.length - 1];
+    $('#electricityLatestBalance').text(
+      latestReading ? `${formatKwh(getElectricityBalance(latestReading))} kWh` : '—'
+    );
+    const note = calculatedDays > 0
+      ? `${calculatedDays} of ${dayCount} dates calculated. Usage is calculated between balance readings, including purchases during the interval, and shown on the day before the later reading.`
+      : 'Enter at least two morning balances to calculate usage.';
+    $('#electricitySummaryNote').text(
+      datesToCheck > 0 ? `${note} Check ${datesToCheck} date(s): balances rose more than recorded purchases.` : note
+    );
+    $('#electricitySummarySection').show();
+  }
+
   function renderSummaryDailyTable(periodRecs, year, month) {
     const selectedCategories = summaryTableCategoryFilter === null
       ? null
@@ -1515,6 +1709,23 @@ $(function() {
     const selectedSubcategories = summaryTableSubcategoryFilter === null
       ? null
       : new Set(summaryTableSubcategoryFilter);
+    const numericYear = Number(year);
+    const numericMonth = month === 'all' ? null : Number(month);
+    const dayCount = numericMonth === null
+      ? (isLeapYear(numericYear) ? 366 : 365)
+      : new Date(numericYear, numericMonth, 0).getDate();
+    const startDate = localDateKey(new Date(numericYear, numericMonth === null ? 0 : numericMonth - 1, 1));
+    const endDate = localDateKey(new Date(
+      numericYear,
+      numericMonth === null ? 11 : numericMonth - 1,
+      numericMonth === null ? 31 : dayCount
+    ));
+    const electricityData = buildElectricityDataByDate();
+    const hasElectricityColumns = records.some(record =>
+      record.date >= startDate && record.date <= endDate
+      && isElectricityRecord(record)
+      && (getElectricityBalance(record) !== null || getElectricityPurchaseQty(record) > 0)
+    );
     const groups = [];
 
     categories.forEach(category => {
@@ -1585,6 +1796,14 @@ $(function() {
     const $groupRow = $('<tr></tr>');
     const $subcategoryRow = $('<tr></tr>');
     $groupRow.append('<th scope="col" rowspan="2" class="summary-date">Date</th>');
+    if (hasElectricityColumns) {
+      $groupRow.append(
+        $('<th scope="col"></th>').attr('colspan', 3).text('Electricity (kWh)')
+      );
+      ['Bought', 'Balance', 'Usage'].forEach(label => {
+        $subcategoryRow.append($('<th scope="col"></th>').text(label));
+      });
+    }
     groups.forEach(group => {
       if (group.columns.length === 1 && group.columns[0].categoryOnly) {
         $groupRow.append(
@@ -1609,11 +1828,6 @@ $(function() {
     $head.append($groupRow, $subcategoryRow);
 
     const $body = $('#summaryDailyTable tbody').empty();
-    const numericYear = Number(year);
-    const numericMonth = month === 'all' ? null : Number(month);
-    const dayCount = numericMonth === null
-      ? (isLeapYear(numericYear) ? 366 : 365)
-      : new Date(numericYear, numericMonth, 0).getDate();
     const days = Array.from({ length: dayCount }, (_, index) => index + 1);
     if (summaryTableDateOrder === 'desc') days.reverse();
     days.forEach(day => {
@@ -1621,21 +1835,37 @@ $(function() {
       const dateKey = [
         numericYear,
         String(date.getMonth() + 1).padStart(2, '0'),
-        String(day).padStart(2, '0')
+        String(date.getDate()).padStart(2, '0')
       ].join('-');
       const $row = $('<tr></tr>').append(
         $('<th scope="row" class="summary-date"></th>')
           .text(date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))
       );
+      if (hasElectricityColumns) {
+        const bought = electricityData.purchases.get(dateKey) || 0;
+        const balance = electricityData.balances.get(dateKey);
+        const usage = getElectricityUsageForDate(dateKey, electricityData);
+        $row.append($('<td></td>').text(bought > 0 ? formatKwh(bought) : ''));
+        $row.append($('<td></td>').text(balance === undefined ? '' : formatKwh(balance)));
+        const $usageCell = $('<td></td>');
+        if (usage.status === 'calculated') {
+          $usageCell.text(formatKwh(usage.value));
+        } else if (usage.status === 'check') {
+          $usageCell.text('Check').attr('title', 'The later balance rose more than the quota purchases recorded between these readings.');
+        } else {
+          $usageCell.attr('title', 'A later morning balance is needed; the interval usage appears on the day before that reading.');
+        }
+        $row.append($usageCell);
+      }
       const dateCells = cellsByDate.get(dateKey);
       if (columns.length === 0) {
-        $row.append('<td class="text-secondary">—</td>');
+        $row.append('<td class="text-secondary"></td>');
       } else {
         columns.forEach(column => {
           const $cell = $('<td></td>');
           const entries = dateCells && dateCells.get(column.key);
           if (!entries || entries.length === 0) {
-            $cell.text('—');
+            $cell.text('');
           } else {
             entries.forEach(({ record, amount }) => {
               const description = record.desc || getCategory(record.category).label;
@@ -1671,13 +1901,16 @@ $(function() {
     const isAll = m === 'all';
     const month = isAll ? null : Number(m);
 
-    const periodRecs = records.filter(r => {
+    const allPeriodRecs = records.filter(r => {
       if (!r.date) return false;
       if (Number(r.date.slice(0, 4)) !== year) return false;
       if (!isAll && Number(r.date.slice(5, 7)) !== month) return false;
       return true;
     });
-    const yearRecs = records.filter(r => r.date && Number(r.date.slice(0, 4)) === year);
+    const periodRecs = allPeriodRecs.filter(r => !isElectricityBalanceOnlyRecord(r));
+    const yearRecs = records.filter(r =>
+      r.date && Number(r.date.slice(0, 4)) === year && !isElectricityBalanceOnlyRecord(r)
+    );
 
     const periodTotal = periodRecs.reduce((s,r) => s + (r.amount || 0), 0);
     const yearTotal = yearRecs.reduce((s,r) => s + (r.amount || 0), 0);
@@ -1745,7 +1978,8 @@ $(function() {
     });
     if (subHtml) { $('#subBreakdown').html(subHtml); $('#subBreakdownSection').show(); }
     else { $('#subBreakdownSection').hide(); }
-    renderSummaryDailyTable(periodRecs, y, m);
+    renderElectricitySummary(allPeriodRecs, year, m);
+    renderSummaryDailyTable(periodRecs, year, m);
   }
 
   /* ========== ADD CATEGORY (top form) ========== */
