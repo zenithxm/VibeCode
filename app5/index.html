@@ -13,19 +13,57 @@
     .detail-preview { pointer-events: none; opacity: 0.9; }
     .card-header[data-bs-toggle] { cursor: pointer; user-select: none; }
     .json-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .dropbox-progress { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.7); }
+    .dropbox-progress .card { width: min(100%, 440px); }
+    .progress-step-indicator { width: 2rem; height: 2rem; }
+    .progress-step.is-current { border-color: var(--bs-primary); }
+    .progress-step.is-complete .progress-step-indicator { color: var(--bs-success-text-emphasis); border-color: var(--bs-success); background: var(--bs-success-bg-subtle); }
   </style>
 </head>
 <body>
 
 <nav class="navbar bg-body-tertiary sticky-top border-bottom">
   <div class="container">
-    <span class="navbar-brand mb-0">💰 Finance Tracker</span>
+    <button type="button" id="loadDropboxBtn" class="navbar-brand mb-0 border-0 bg-transparent p-0" title="Refresh from Dropbox" aria-label="Refresh from Dropbox">💰 Finance Tracker</button>
     <div class="d-flex gap-2">
       <button id="connectBtn" class="btn btn-sm btn-outline-secondary px-2" title="Connect Dropbox" aria-label="Connect Dropbox">🔗</button>
       <button id="saveDropboxBtn" class="btn btn-sm btn-primary px-2" title="Save to Dropbox" aria-label="Save to Dropbox">☁️</button>
     </div>
   </div>
 </nav>
+
+<div id="dropboxProgress" class="dropbox-progress d-none" aria-hidden="true">
+  <div class="card shadow-lg" role="dialog" aria-modal="true" aria-labelledby="dropboxProgressTitle">
+    <div class="card-body p-4">
+      <div class="d-flex align-items-center gap-3">
+        <div class="spinner-border text-primary flex-shrink-0" role="status">
+          <span class="visually-hidden">Working</span>
+        </div>
+        <div>
+          <h5 id="dropboxProgressTitle" class="mb-1">Working with Dropbox</h5>
+          <div id="dropboxProgressMessage" class="small text-secondary" aria-live="polite"></div>
+        </div>
+      </div>
+      <ol id="dropboxProgressSteps" class="list-group mt-4">
+        <li class="list-group-item d-flex align-items-center gap-3 progress-step">
+          <span class="progress-step-indicator rounded-circle border d-inline-flex align-items-center justify-content-center flex-shrink-0">1</span>
+          <span class="flex-grow-1 progress-step-label"></span>
+          <span class="small progress-step-status"></span>
+        </li>
+        <li class="list-group-item d-flex align-items-center gap-3 progress-step">
+          <span class="progress-step-indicator rounded-circle border d-inline-flex align-items-center justify-content-center flex-shrink-0">2</span>
+          <span class="flex-grow-1 progress-step-label"></span>
+          <span class="small progress-step-status"></span>
+        </li>
+        <li class="list-group-item d-flex align-items-center gap-3 progress-step">
+          <span class="progress-step-indicator rounded-circle border d-inline-flex align-items-center justify-content-center flex-shrink-0">3</span>
+          <span class="flex-grow-1 progress-step-label"></span>
+          <span class="small progress-step-status"></span>
+        </li>
+      </ol>
+    </div>
+  </div>
+</div>
 
 <div class="container my-3" style="max-width: 800px;">
 
@@ -42,9 +80,9 @@
 
     <!-- ========== ADD ========== -->
     <div class="tab-pane fade show active" id="tab-input">
-      <div id="editBanner" class="alert alert-info d-flex justify-content-between align-items-center py-2" style="display:none;">
+      <div id="editBanner" class="alert alert-info d-flex justify-content-between align-items-center py-2 d-none">
         <span>✏️ Editing transaction</span>
-        <button id="cancelEditBtn" class="btn btn-sm btn-outline-secondary">Cancel</button>
+        <button type="button" id="cancelEditBtn" class="btn btn-sm btn-outline-secondary">Cancel</button>
       </div>
 
       <form id="entryForm">
@@ -73,7 +111,7 @@
 
         <div class="mb-3">
           <label class="form-label">Amount (Rp)</label>
-          <input type="number" id="fAmount" class="form-control" placeholder="0 (leave blank for diary)" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="fAmount" class="form-control number-format" placeholder="0 (leave blank for diary)" inputmode="decimal">
         </div>
 
         <div class="mb-3" id="detailSection" style="display:none;">
@@ -143,38 +181,42 @@
             </div>
 
             <div class="card mb-3">
-              <div class="card-header">Add New Category</div>
-              <div class="card-body">
-                <div class="row g-2 mb-2">
-                  <div class="col-4 col-md-2">
-                    <input type="text" id="catIcon" class="form-control form-control-lg text-center" placeholder="🍽️" maxlength="4">
+              <button type="button" class="card-header w-100 text-start" data-bs-toggle="collapse" data-bs-target="#collapseAddCategory" aria-expanded="false" aria-controls="collapseAddCategory">
+                Add New Category
+              </button>
+              <div id="collapseAddCategory" class="collapse">
+                <div class="card-body">
+                  <div class="row g-2 mb-2">
+                    <div class="col-4 col-md-2">
+                      <input type="text" id="catIcon" class="form-control form-control-lg text-center" placeholder="🍽️" maxlength="4">
+                    </div>
+                    <div class="col-8 col-md-4">
+                      <input type="text" id="catLabel" class="form-control" placeholder="Category name">
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <input type="color" id="catColor" class="form-control form-control-color w-100" value="#3b82f6">
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <input type="text" id="catSubs" class="form-control" placeholder="Breakfast, Lunch">
+                    </div>
                   </div>
-                  <div class="col-8 col-md-4">
-                    <input type="text" id="catLabel" class="form-control" placeholder="Category name">
-                  </div>
-                  <div class="col-6 col-md-3">
-                    <input type="color" id="catColor" class="form-control form-control-color w-100" value="#3b82f6">
-                  </div>
-                  <div class="col-6 col-md-3">
-                    <input type="text" id="catSubs" class="form-control" placeholder="Breakfast, Lunch">
-                  </div>
-                </div>
 
-                <div class="mb-2">
-                  <label class="form-label small">Available detail fields</label>
-                  <div id="detailTypeChecks" class="d-flex flex-wrap gap-2"></div>
-                  <div class="form-text">Click to toggle. Selected details appear when adding a transaction.</div>
-                </div>
-
-                <div class="mb-2">
-                  <label class="form-label small">Preview in Add Transaction</label>
-                  <div class="detail-preview border rounded p-2" id="catAddPreview" style="background:var(--bs-body-bg);">
-                    <div class="text-secondary small">No detail fields selected.</div>
+                  <div class="mb-2">
+                    <label class="form-label small">Available detail fields</label>
+                    <div id="detailTypeChecks" class="d-flex flex-wrap gap-2"></div>
+                    <div class="form-text">Click to toggle. Selected details appear when adding a transaction.</div>
                   </div>
-                </div>
 
-                <div class="d-flex gap-2">
-                  <button id="addCatBtn" class="btn btn-primary">Add</button>
+                  <div class="mb-2">
+                    <label class="form-label small">Preview in Add Transaction</label>
+                    <div class="detail-preview border rounded p-2" id="catAddPreview" style="background:var(--bs-body-bg);">
+                      <div class="text-secondary small">No detail fields selected.</div>
+                    </div>
+                  </div>
+
+                  <div class="d-flex gap-2">
+                    <button id="addCatBtn" class="btn btn-primary">Add</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -232,6 +274,8 @@ $(function() {
   /* ========== CONFIG ========== */
   const DROPBOX_RECORDS    = '/finance/records.json';
   const DROPBOX_CATEGORIES = '/finance/categories.json';
+  const DROPBOX_BACKUPS    = '/finance/backups';
+  const MAX_BACKUPS        = 5;
   const APP_KEY            = 'hrxfrcq435yhye9'; // ← replace with your App Key
   const REDIRECT_URI       = location.origin + location.pathname;
 
@@ -277,6 +321,8 @@ $(function() {
   let accessToken = null, refreshToken = null, tokenExpiresAt = null;
   let records = [], categories = [];
   let dropboxDirty = false;
+  let dropboxOperation = false;
+  let localChangeVersion = 0;
   let editingId = null;
   let selectedCategory = null;
   let selectedSubcategories = []; // array of sub names
@@ -287,6 +333,22 @@ $(function() {
 
   /* ========== HELPERS ========== */
   const formatRp = n => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : 'Rp ' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  function formatNumberInput(value) {
+    let raw = String(value).replace(/,/g, '').replace(/[^\d.]/g, '');
+    const decimal = raw.indexOf('.');
+    if (decimal >= 0) raw = raw.slice(0, decimal + 1) + raw.slice(decimal + 1).replace(/\./g, '');
+    const parts = raw.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.length > 1 ? parts[0] + '.' + parts[1] : parts[0];
+  }
+  function getNumericValue(selector) {
+    const value = $(selector).val();
+    return value === '' ? 0 : Number(String(value).replace(/,/g, ''));
+  }
+  function localDateKey(date) {
+    const pad = value => String(value).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
   const escapeHtml = s => s ? String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) : '';
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2,9);
   const slugify = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat-' + Date.now();
@@ -375,14 +437,14 @@ $(function() {
     value: () => `
       <div class="mb-3">
         <label class="form-label">💡 Value received (Rp)</label>
-        <input type="number" id="dValue" class="form-control" placeholder="20000" inputmode="decimal" step="0.01" min="0">
+        <input type="text" id="dValue" class="form-control number-format" placeholder="20000" inputmode="decimal">
         <div class="form-text">Pay 15k, get 20k token</div>
       </div>`,
     qty: () => `
       <div class="mb-3">
         <label class="form-label">📊 Quantity received</label>
         <div class="input-group">
-          <input type="number" id="dQty" class="form-control" placeholder="13.6" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dQty" class="form-control number-format" placeholder="13.6" inputmode="decimal">
           <input type="text" id="dQtyUnit" class="form-control" placeholder="kWh" maxlength="10">
         </div>
         <div class="form-text">e.g. 13.6 kWh</div>
@@ -391,9 +453,9 @@ $(function() {
       <div class="mb-3">
         <label class="form-label">📦 Item (buy N × size)</label>
         <div class="input-group">
-          <input type="number" id="dItemCount" class="form-control" placeholder="3" inputmode="numeric" step="1" min="0">
+          <input type="text" id="dItemCount" class="form-control number-format" placeholder="3" inputmode="numeric" data-integer="true">
           <span class="input-group-text">×</span>
-          <input type="number" id="dItemSize" class="form-control" placeholder="1200" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dItemSize" class="form-control number-format" placeholder="1200" inputmode="decimal">
           <input type="text" id="dItemSizeUnit" class="form-control" placeholder="g" maxlength="10">
         </div>
         <div class="form-text">e.g. 3 × 1200g oats</div>
@@ -402,9 +464,9 @@ $(function() {
       <div class="mb-3">
         <label class="form-label">🧺 Usage (used / total)</label>
         <div class="input-group">
-          <input type="number" id="dUsedQty" class="form-control" placeholder="5" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dUsedQty" class="form-control number-format" placeholder="5" inputmode="decimal">
           <span class="input-group-text">/</span>
-          <input type="number" id="dTotalQty" class="form-control" placeholder="8" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dTotalQty" class="form-control number-format" placeholder="8" inputmode="decimal">
           <input type="text" id="dUsageUnit" class="form-control" placeholder="kg" maxlength="10">
         </div>
         <div class="form-text">e.g. 5/8 kg laundry</div>
@@ -413,7 +475,7 @@ $(function() {
       <div class="mb-3">
         <label class="form-label">⏱️ Duration</label>
         <div class="input-group">
-          <input type="number" id="dDuration" class="form-control" placeholder="2" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dDuration" class="form-control number-format" placeholder="2" inputmode="decimal">
           <input type="text" id="dDurationUnit" class="form-control" placeholder="hours" maxlength="10">
         </div>
         <div class="form-text">e.g. 2 hours, 30 minutes</div>
@@ -586,11 +648,12 @@ $(function() {
 
   /* ========== DROPBOX DATA ========== */
   async function createFolder(path) {
-    await fetch('https://api.dropboxapi.com/2/files/create_folder_v2', {
+    const res = await fetch('https://api.dropboxapi.com/2/files/create_folder_v2', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, autorename: false })
-    }).catch(() => {});
+    });
+    if (!res.ok && res.status !== 409) throw new Error('Folder creation failed: ' + await res.text());
   }
   async function downloadFile(path) {
     const res = await fetch('https://content.dropboxapi.com/2/files/download', {
@@ -599,6 +662,16 @@ $(function() {
     });
     if (res.status === 409) return null;
     if (!res.ok) throw new Error('Download failed: ' + res.status);
+    return await res.json();
+  }
+  async function getDropboxFileMetadata(path) {
+    const res = await fetch('https://api.dropboxapi.com/2/files/get_metadata', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path })
+    });
+    if (res.status === 409) return null;
+    if (!res.ok) throw new Error('Metadata lookup failed: ' + await res.text());
     return await res.json();
   }
   async function uploadFile(path, data) {
@@ -614,63 +687,200 @@ $(function() {
     });
     if (!res.ok) throw new Error(await res.text());
   }
+  async function listDropboxBackups() {
+    let res = await fetch('https://api.dropboxapi.com/2/files/list_folder', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: DROPBOX_BACKUPS })
+    });
+    if (!res.ok) throw new Error('Backup listing failed: ' + await res.text());
+    let data = await res.json();
+    const entries = data.entries || [];
+    while (data.has_more) {
+      res = await fetch('https://api.dropboxapi.com/2/files/list_folder/continue', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cursor: data.cursor })
+      });
+      if (!res.ok) throw new Error('Backup listing failed: ' + await res.text());
+      data = await res.json();
+      entries.push(...(data.entries || []));
+    }
+    return entries.filter(entry => entry['.tag'] === 'file' && entry.name.startsWith('backup-'));
+  }
+  async function deleteDropboxFile(path) {
+    const res = await fetch('https://api.dropboxapi.com/2/files/delete_v2', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path })
+    });
+    if (!res.ok) throw new Error('Backup cleanup failed: ' + await res.text());
+  }
+  async function createDailyBackup(metadata) {
+    if (!metadata) return;
+    const savedAt = new Date(metadata.server_modified);
+    if (!Number.isFinite(savedAt.getTime())) throw new Error('Dropbox returned an invalid save date');
+    if (localDateKey(savedAt) === localDateKey(new Date())) return;
 
-  async function loadAllFromDropbox() {
+    const [recordData, categoryData] = await Promise.all([
+      downloadFile(DROPBOX_RECORDS),
+      downloadFile(DROPBOX_CATEGORIES)
+    ]);
+    if (recordData === null) throw new Error('Could not read the previous records for backup');
+    const previousRecords = Array.isArray(recordData) ? recordData : recordData.records;
+    if (!Array.isArray(previousRecords)) throw new Error('Previous Dropbox records have an invalid format');
+    const previousCategories = categoryData === null
+      ? []
+      : (Array.isArray(categoryData) ? categoryData : categoryData.categories);
+    if (!Array.isArray(previousCategories)) throw new Error('Previous Dropbox categories have an invalid format');
+
+    const filename = 'backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    await uploadFile(DROPBOX_BACKUPS + '/' + filename, {
+      savedAt: metadata.server_modified,
+      records: previousRecords,
+      categories: previousCategories
+    });
+    const backups = await listDropboxBackups();
+    backups.sort((a, b) => String(b.server_modified).localeCompare(String(a.server_modified)));
+    await Promise.all(backups.slice(MAX_BACKUPS).map(file => deleteDropboxFile(file.path_lower || file.path_display)));
+  }
+
+  function showDropboxProgress(mode) {
+    const labels = mode === 'load'
+      ? ['Connect to Dropbox', 'Download records and categories', 'Update app data']
+      : ['Connect and check existing save', 'Back up previous save if needed', 'Upload records and categories'];
+    $('#dropboxProgressTitle').text(mode === 'load' ? 'Loading from Dropbox' : 'Saving to Dropbox');
+    $('#dropboxProgressSteps .progress-step-label').each(function(index) {
+      $(this).text(labels[index]);
+    });
+    $('#dropboxProgress').removeClass('d-none').attr('aria-hidden', 'false');
+    setDropboxProgressStep(0, 'Checking your Dropbox connection…');
+  }
+
+  function setDropboxProgressStep(step, detail) {
+    const $steps = $('#dropboxProgressSteps .progress-step');
+    $steps.each(function(index) {
+      const complete = index < step;
+      const current = index === step && step < $steps.length;
+      $(this)
+        .toggleClass('is-complete', complete)
+        .toggleClass('is-current', current)
+        .find('.progress-step-indicator').text(complete ? '✓' : String(index + 1));
+      $(this).find('.progress-step-status')
+        .text(complete ? 'Complete' : current ? 'In progress' : 'Waiting')
+        .toggleClass('text-success', complete)
+        .toggleClass('text-primary', current);
+    });
+    const currentLabel = step < $steps.length
+      ? $steps.eq(step).find('.progress-step-label').text()
+      : 'Complete';
+    $('#dropboxProgressMessage').text(
+      step < $steps.length ? `Step ${step + 1} of ${$steps.length}: ${currentLabel}. ${detail}` : detail
+    );
+  }
+
+  function hideDropboxProgress() {
+    $('#dropboxProgress').addClass('d-none').attr('aria-hidden', 'true');
+  }
+
+  async function loadAllFromDropbox(confirmUnsaved = false) {
+    if (!accessToken) { showToast('Not connected to Dropbox', 'warning'); return; }
+    if (confirmUnsaved && (dropboxDirty || isJsonModified())
+      && !confirm('Refresh from Dropbox and discard unsaved local changes?')) return;
+    if (dropboxOperation) return;
+    dropboxOperation = true;
+    const startingChangeVersion = localChangeVersion;
+    const startingJsonText = $('#jsonTextarea').val();
+    showDropboxProgress('load');
+    const $btn = $('#loadDropboxBtn');
+    $btn.prop('disabled', true);
+    $('#saveDropboxBtn').prop('disabled', true);
     try {
+      setDropboxProgressStep(0, 'Checking your Dropbox connection…');
       await ensureToken();
-      const [recRes, catRes] = await Promise.allSettled([
+      setDropboxProgressStep(1, 'Downloading your records and categories…');
+      const [recordData, categoryData] = await Promise.all([
         downloadFile(DROPBOX_RECORDS),
         downloadFile(DROPBOX_CATEGORIES)
       ]);
 
-      if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
-        const list = recRes.value.records || recRes.value;
-        records = list.map(r => { if (!r.id) r.id = uid(); return r; });
-        migrateRecordsToSubcategories();
+      let nextRecords = records;
+      let nextCategories = categories;
+      if (recordData !== null) {
+        const list = Array.isArray(recordData) ? recordData : recordData.records;
+        if (!Array.isArray(list)) throw new Error('Dropbox records have an invalid format');
+        nextRecords = list.map(r => { if (!r.id) r.id = uid(); return r; });
+      }
+      if (categoryData !== null) {
+        const raw = Array.isArray(categoryData) ? categoryData : categoryData.categories;
+        if (!Array.isArray(raw)) throw new Error('Dropbox categories have an invalid format');
+        nextCategories = normalizeCategoriesAllowEmpty(raw);
+        if (!nextCategories) throw new Error('Dropbox categories have an invalid format');
+      }
+      if (localChangeVersion !== startingChangeVersion || $('#jsonTextarea').val() !== startingJsonText) {
+        throw new Error('Local data changed while refreshing; save it before refreshing again');
       }
 
-      if (catRes.status === 'fulfilled' && catRes.value) {
-        const raw = Array.isArray(catRes.value) ? catRes.value : (catRes.value.categories || []);
-        const normalized = normalizeCategoryList(raw);
-        if (normalized) categories = normalized;
-      }
-
+      setDropboxProgressStep(2, 'Updating local data and refreshing the screen…');
+      records = nextRecords;
+      categories = nextCategories;
+      migrateRecordsToSubcategories();
       dropboxDirty = false;
       persistLocal();
+      loadJsonEditor();
+      resetForm();
+      setDropboxProgressStep(3, 'Dropbox data loaded.');
       showToast('Loaded from Dropbox ✓');
     } catch(e) {
       console.error(e);
       showToast('Load failed: ' + e.message, 'danger');
     } finally {
+      dropboxOperation = false;
       updateStatus();
       renderAll();
+      hideDropboxProgress();
     }
   }
 
   async function saveDropbox() {
     if (!accessToken) { showToast('Not connected to Dropbox', 'warning'); return; }
+    if (dropboxOperation) return;
+    dropboxOperation = true;
+    const startingChangeVersion = localChangeVersion;
+    showDropboxProgress('save');
     const $btn = $('#saveDropboxBtn');
     const orig = $btn.text();
     $btn.prop('disabled', true).text('⏳');
+    $('#loadDropboxBtn').prop('disabled', true);
     try {
+      setDropboxProgressStep(0, 'Checking your Dropbox connection and saved file…');
       await ensureToken();
       sortRecordsInPlace();
+      const metadata = await getDropboxFileMetadata(DROPBOX_RECORDS);
+      setDropboxProgressStep(1, 'Checking whether a daily backup is needed…');
+      await createDailyBackup(metadata);
+      setDropboxProgressStep(2, 'Uploading records and categories…');
       await Promise.all([
         uploadFile(DROPBOX_RECORDS, records),
         uploadFile(DROPBOX_CATEGORIES, categories),
       ]);
-      dropboxDirty = false;
+      setDropboxProgressStep(3, 'Dropbox save complete.');
+      dropboxDirty = localChangeVersion !== startingChangeVersion;
       updateStatus();
       showToast('Saved to Dropbox ✓');
     } catch(e) {
       console.error(e);
       showToast('Save failed: ' + e.message, 'danger');
     } finally {
-      $btn.prop('disabled', false).text(orig);
+      dropboxOperation = false;
+      $btn.text(orig);
+      updateStatus();
+      hideDropboxProgress();
     }
   }
 
   function markDirty() {
+    localChangeVersion++;
     dropboxDirty = true;
     updateStatus();
   }
@@ -687,10 +897,11 @@ $(function() {
       : 'Connect Dropbox');
 
     const $save = $('#saveDropboxBtn');
-    $save.prop('disabled', !connected);
+    $save.prop('disabled', !connected || dropboxOperation);
     $save.attr('title', connected
       ? (dropboxDirty ? 'Save to Dropbox (unsaved changes)' : 'Save to Dropbox')
       : 'Connect Dropbox first');
+    $('#loadDropboxBtn').prop('disabled', !connected || dropboxOperation).attr('title', connected ? 'Refresh from Dropbox' : 'Connect Dropbox first');
 
     let msg;
     if (!connected) msg = 'Saved locally — not connected to Dropbox';
@@ -818,7 +1029,7 @@ $(function() {
   function renderSplitPreview() {
     const $p = $('#splitPreview');
     if (selectedSubcategories.length < 2) { $p.hide().empty(); return; }
-    const amount = Number($('#fAmount').val()) || 0;
+    const amount = getNumericValue('#fAmount') || 0;
     const per = amount / selectedSubcategories.length;
     $p.html(`<span class="small text-secondary">${selectedSubcategories.join(' + ')} → ${formatRp(amount)} ÷ ${selectedSubcategories.length} = ${formatRp(per)} each</span>`).show();
   }
@@ -846,12 +1057,12 @@ $(function() {
     $('#detailFieldsContainer').empty();
     $('#detailCountBadge').text('0');
     $('#detailSection').hide();
-    $('#editBanner').hide();
+    $('#editBanner').addClass('d-none');
     $('#submitBtn').text('💾 Add Transaction');
   }
 
   function getFormRecord() {
-    const num = id => { const v = $(id).val(); return v === '' ? 0 : Number(v); };
+    const num = id => getNumericValue(id);
     const txt = id => ($(id).val() || '').trim();
     const existing = editingId ? records.find(r => r.id === editingId) : null;
     const rec = existing ? { ...existing } : { id: uid() };
@@ -865,6 +1076,9 @@ $(function() {
     else delete rec.subcategories;
     delete rec.subcategory;
 
+    ['value','qty','qtyUnit','itemCount','itemSize','itemSizeUnit','usedQty','totalQty',
+      'usageUnit','duration','durationUnit','location','payment','reference','notes']
+      .forEach(key => delete rec[key]);
     if ($('#dValue').length)     { const v = num('#dValue'); if (v) rec.value = v; else delete rec.value; }
     if ($('#dQty').length)       { const v = num('#dQty'); if (v) { rec.qty = v; rec.qtyUnit = txt('#dQtyUnit'); } else { delete rec.qty; delete rec.qtyUnit; } }
     if ($('#dItemCount').length) { const c = num('#dItemCount'), s = num('#dItemSize'); if (c || s) { rec.itemCount = c; rec.itemSize = s; rec.itemSizeUnit = txt('#dItemSizeUnit'); } else { delete rec.itemCount; delete rec.itemSize; delete rec.itemSizeUnit; } }
@@ -882,35 +1096,44 @@ $(function() {
     editingId = rec.id;
     $('#fDate').val(rec.date);
     $('#fDesc').val(rec.desc || '');
-    $('#fAmount').val(rec.amount || '');
+    $('#fAmount').val(rec.amount ? formatNumberInput(rec.amount) : '');
 
     if (categories.find(c => c.id === rec.category)) selectCategory(rec.category);
     else if (categories.find(c => c.id === 'other')) selectCategory('other');
     else if (categories[0]) selectCategory(categories[0].id);
-    else { selectedCategory = null; renderCategoryChips(); }
+    else {
+      selectedCategory = null;
+      renderCategoryChips();
+      $('#subcategoryGroup').hide();
+      $('#subcategoryChips').empty();
+      $('#splitPreview').hide().empty();
+      $('#detailFieldsContainer').empty();
+      $('#detailCountBadge').text('0');
+      $('#detailSection').hide();
+    }
 
     // Restore subcategories (selectCategory above resets the array)
     selectedSubcategories = getRecordSubcategories(rec);
     const cat = getCategory(selectedCategory);
     if (cat.subs && cat.subs.length) renderSubChips(cat.subs);
 
-    $('#dValue').val(rec.value || '');
-    $('#dQty').val(rec.qty || '');
+    $('#dValue').val(rec.value ? formatNumberInput(rec.value) : '');
+    $('#dQty').val(rec.qty ? formatNumberInput(rec.qty) : '');
     $('#dQtyUnit').val(rec.qtyUnit || '');
-    $('#dItemCount').val(rec.itemCount || '');
-    $('#dItemSize').val(rec.itemSize || '');
+    $('#dItemCount').val(rec.itemCount ? formatNumberInput(rec.itemCount) : '');
+    $('#dItemSize').val(rec.itemSize ? formatNumberInput(rec.itemSize) : '');
     $('#dItemSizeUnit').val(rec.itemSizeUnit || '');
-    $('#dUsedQty').val(rec.usedQty || '');
-    $('#dTotalQty').val(rec.totalQty || '');
+    $('#dUsedQty').val(rec.usedQty ? formatNumberInput(rec.usedQty) : '');
+    $('#dTotalQty').val(rec.totalQty ? formatNumberInput(rec.totalQty) : '');
     $('#dUsageUnit').val(rec.usageUnit || '');
-    $('#dDuration').val(rec.duration || '');
+    $('#dDuration').val(rec.duration ? formatNumberInput(rec.duration) : '');
     $('#dDurationUnit').val(rec.durationUnit || '');
     $('#dLocation').val(rec.location || '');
     $('#dPayment').val(rec.payment || '');
     $('#dReference').val(rec.reference || '');
     $('#fNotes').val(rec.notes || '');
 
-    $('#editBanner').show();
+    $('#editBanner').removeClass('d-none');
     $('#submitBtn').text('💾 Update Transaction');
 
     const inputTab = document.querySelector('.nav-link[data-bs-target="#tab-input"]');
@@ -920,6 +1143,13 @@ $(function() {
 
   function submitForm(e) {
     e.preventDefault();
+    const invalidNumber = $('#entryForm .number-format').toArray().some(input =>
+      input.value !== '' && (
+        !Number.isFinite(Number(input.value.replace(/,/g, '')))
+        || (input.dataset.integer === 'true' && !Number.isInteger(Number(input.value.replace(/,/g, ''))))
+      )
+    );
+    if (invalidNumber) return showToast('Please enter valid numbers in numeric fields', 'danger');
     const rec = getFormRecord();
     if (!rec.date) return showToast('Date is required', 'danger');
     if (!rec.category) return showToast('Please select a category first', 'danger');
@@ -1376,10 +1606,8 @@ $(function() {
       }
     }
 
-    const today = new Date().toISOString().split('T')[0];
-    $('#fDate').val(today);
-
     loadLocal();
+    resetForm();
     initDateFilters();
     renderAddDetailChecks([]);
     jsonWhich = 'records';
@@ -1387,8 +1615,6 @@ $(function() {
     loadJsonEditor();
     renderAll();
     updateStatus();
-
-    if (accessToken) await loadAllFromDropbox();
 
     /* ===== Events ===== */
     $('#entryForm').on('submit', submitForm);
@@ -1406,6 +1632,9 @@ $(function() {
       }
     });
 
+    $('#loadDropboxBtn').on('click', function() {
+      loadAllFromDropbox(true);
+    });
     $('#saveDropboxBtn').on('click', saveDropbox);
 
     $('#historyYear, #historyMonth').on('change', renderHistory);
@@ -1423,6 +1652,15 @@ $(function() {
       renderSubChips(cat.subs || []);
     });
     $('#fAmount').on('input', renderSplitPreview);
+    $(document).on('input', '.number-format', function() {
+      const start = this.selectionStart;
+      const prefix = formatNumberInput(this.value.slice(0, start));
+      const formatted = formatNumberInput(this.value);
+      if (formatted !== this.value) {
+        this.value = formatted;
+        this.setSelectionRange(prefix.length, prefix.length);
+      }
+    });
 
     /* Add Category form */
     $('#addCatBtn').on('click', addCategory);
@@ -1486,9 +1724,12 @@ $(function() {
         e.returnValue = '';
       }
     });
+
+    if (accessToken) await loadAllFromDropbox();
   }
 
   init();
+  window.addEventListener('pageshow', resetForm);
 });
 </script>
 </body>
