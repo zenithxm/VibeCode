@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finance Tracker</title>
+  <link rel="stylesheet" href="bootstrap.min.css">
+  <style>
+    .min-w-0 { min-width: 0; }
+    .tx-card { cursor: pointer; }
+    .tx-card:hover { background: var(--bs-secondary-bg); }
+    .cat-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .detail-preview { pointer-events: none; opacity: 0.9; }
+    .card-header[data-bs-toggle] { cursor: pointer; user-select: none; }
+    .json-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar bg-body-tertiary sticky-top border-bottom">
+  <div class="container">
+    <span class="navbar-brand mb-0">💰 Finance Tracker</span>
+    <div class="d-flex gap-2">
+      <button id="connectBtn" class="btn btn-sm btn-outline-secondary px-2" title="Connect Dropbox" aria-label="Connect Dropbox">🔗</button>
+      <button id="saveDropboxBtn" class="btn btn-sm btn-primary px-2" title="Save to Dropbox" aria-label="Save to Dropbox">☁️</button>
+    </div>
+  </div>
+</nav>
+
+<div class="container my-3" style="max-width: 800px;">
+
+  <ul class="nav nav-pills nav-fill mb-3">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-input">Add</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-history">History</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-summary">Summary</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-settings">Settings</button></li>
+  </ul>
+
+  <div class="mb-2"><span id="saveStatus" class="small text-secondary">All saved</span></div>
+
+  <div class="tab-content">
+
+    <!-- ========== ADD ========== -->
+    <div class="tab-pane fade show active" id="tab-input">
+      <div id="editBanner" class="alert alert-info d-flex justify-content-between align-items-center py-2" style="display:none;">
+        <span>✏️ Editing transaction</span>
+        <button id="cancelEditBtn" class="btn btn-sm btn-outline-secondary">Cancel</button>
+      </div>
+
+      <form id="entryForm">
+        <div class="mb-3">
+          <label class="form-label">Date</label>
+          <input type="date" id="fDate" class="form-control" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Category</label>
+          <div id="categoryChips" class="d-flex flex-wrap gap-2">
+            <span class="text-secondary small">Loading categories…</span>
+          </div>
+        </div>
+
+        <div class="mb-3" id="subcategoryGroup" style="display:none;">
+          <label class="form-label" id="subcategoryLabel">Detail</label>
+          <div id="subcategoryChips" class="d-flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Description</label>
+          <input type="text" id="fDesc" class="form-control" placeholder="e.g. canteen, electricity token 20k">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Amount (Rp)</label>
+          <input type="number" id="fAmount" class="form-control" placeholder="25000" inputmode="decimal" step="0.01" min="0" required>
+        </div>
+
+        <div class="mb-3" id="detailSection" style="display:none;">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label mb-0">Additional details</label>
+            <span class="badge text-bg-secondary" id="detailCountBadge">0</span>
+          </div>
+          <div class="card card-body" id="detailFieldsContainer"></div>
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn btn-primary w-100">💾 Add Transaction</button>
+      </form>
+    </div>
+
+    <!-- ========== HISTORY ========== -->
+    <div class="tab-pane fade" id="tab-history">
+      <div class="row g-2 mb-3">
+        <div class="col-6"><select id="historyYear" class="form-select"></select></div>
+        <div class="col-6"><select id="historyMonth" class="form-select"></select></div>
+      </div>
+      <div id="historyList"></div>
+    </div>
+
+    <!-- ========== SUMMARY ========== -->
+    <div class="tab-pane fade" id="tab-summary">
+      <div class="row g-2 mb-3">
+        <div class="col-6"><select id="summaryYear" class="form-select"></select></div>
+        <div class="col-6"><select id="summaryMonth" class="form-select"></select></div>
+      </div>
+
+      <div class="row g-2 mb-4">
+        <div class="col-12 col-md-4"><div class="card"><div class="card-body">
+          <div class="text-secondary small" id="sumPeriodLabel">Total Selected Period</div>
+          <div class="fs-5 fw-semibold" id="sumMonthTotal">Rp 0</div>
+        </div></div></div>
+        <div class="col-12 col-md-4"><div class="card"><div class="card-body">
+          <div class="text-secondary small" id="sumYearLabel">Total Full Year</div>
+          <div class="fs-5 fw-semibold" id="sumYearTotal">Rp 0</div>
+        </div></div></div>
+        <div class="col-12 col-md-4"><div class="card"><div class="card-body">
+          <div class="text-secondary small">Daily Average</div>
+          <div class="fs-5 fw-semibold" id="sumDailyAvg">Rp 0</div>
+        </div></div></div>
+      </div>
+
+      <h6 class="text-secondary text-uppercase small mb-3">By Category</h6>
+      <div id="categoryBreakdown" class="mb-4"></div>
+
+      <div id="subBreakdownSection" style="display:none;">
+        <h6 class="text-secondary text-uppercase small mb-3">Subcategory Breakdown</h6>
+        <div id="subBreakdown"></div>
+      </div>
+    </div>
+
+    <!-- ========== SETTINGS ========== -->
+    <div class="tab-pane fade" id="tab-settings">
+
+      <!-- Manage Categories (collapsible, open by default) -->
+      <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#collapseCategories" role="button" aria-expanded="true" aria-controls="collapseCategories">
+          <span>Manage Categories</span><span>▾</span>
+        </div>
+        <div id="collapseCategories" class="collapse show">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="mb-0">Categories</h6>
+              <button id="restoreDefaultsBtn" class="btn btn-sm btn-outline-secondary">↺ Restore Default</button>
+            </div>
+
+            <!-- Add new category form -->
+            <div class="card mb-3">
+              <div class="card-header">Add New Category</div>
+              <div class="card-body">
+                <div class="row g-2 mb-2">
+                  <div class="col-4 col-md-2">
+                    <input type="text" id="catIcon" class="form-control form-control-lg text-center" placeholder="🍽️" maxlength="4">
+                  </div>
+                  <div class="col-8 col-md-4">
+                    <input type="text" id="catLabel" class="form-control" placeholder="Category name">
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <input type="color" id="catColor" class="form-control form-control-color w-100" value="#3b82f6">
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <input type="text" id="catSubs" class="form-control" placeholder="Breakfast, Lunch">
+                  </div>
+                </div>
+
+                <div class="mb-2">
+                  <label class="form-label small">Available detail fields</label>
+                  <div id="detailTypeChecks" class="d-flex flex-wrap gap-2"></div>
+                  <div class="form-text">Click to toggle. Selected details appear when adding a transaction.</div>
+                </div>
+
+                <div class="mb-2">
+                  <label class="form-label small">Preview in Add Transaction</label>
+                  <div class="detail-preview border rounded p-2" id="catAddPreview" style="background:var(--bs-body-bg);">
+                    <div class="text-secondary small">No detail fields selected.</div>
+                  </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                  <button id="addCatBtn" class="btn btn-primary">Add</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="categoryList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- JSON Editor (collapsible, closed by default) -->
+      <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#collapseJson" role="button" aria-expanded="false" aria-controls="collapseJson">
+          <span>JSON Editor</span><span>▾</span>
+        </div>
+        <div id="collapseJson" class="collapse">
+          <div class="card-body">
+            <div class="row g-2 mb-2">
+              <div class="col-12 col-md-6">
+                <select id="jsonSelect" class="form-select">
+                  <option value="records">records.json</option>
+                  <option value="categories">categories.json</option>
+                </select>
+              </div>
+              <div class="col-6 col-md-3">
+                <button id="reloadJsonBtn" class="btn btn-outline-secondary w-100">↺ Reload</button>
+              </div>
+              <div class="col-6 col-md-3">
+                <button id="saveJsonLocalBtn" class="btn btn-primary w-100">💾 Save Local</button>
+              </div>
+            </div>
+            <textarea id="jsonTextarea" class="form-control json-textarea" rows="18" spellcheck="false"></textarea>
+            <div class="form-text">Edit directly, then click Save Local. This updates the app state and localStorage (Dropbox sync is separate).</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3">
+  <div id="toast" class="toast align-items-center text-bg-success border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="toastBody"></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="jquery.min.js"></script>
+<script src="bootstrap.bundle.min.js"></script>
+<script>
+$(function() {
+
+  /* ========== CONFIG ========== */
+  const DROPBOX_RECORDS    = '/finance/records.json';
+  const DROPBOX_CATEGORIES = '/finance/categories.json';
+  const APP_KEY            = 'hrxfrcq435yhye9'; // ← replace with your App Key
+  const REDIRECT_URI       = location.origin + location.pathname;
+
+  /* ========== DETAIL TYPES ========== */
+  const DETAIL_TYPES = {
+    value:     { label: '💡 Value received' },
+    qty:       { label: '📊 Quantity received' },
+    item:      { label: '📦 Item (N × size)' },
+    usage:     { label: '🧺 Usage (used / total)' },
+    duration:  { label: '⏱️ Duration' },
+    location:  { label: '📍 Location' },
+    payment:   { label: '💳 Payment method' },
+    reference: { label: '🔖 Reference' },
+    notes:     { label: '📝 Notes' },
+  };
+
+  /* ========== DEFAULT CATEGORIES ========== */
+  const DEFAULT_CATEGORIES = [
+    { id: 'food',          label: 'Food & Drink',   icon: '🍽️', color: '#f59e0b',
+      subs: ['Breakfast','Lunch','Dinner','Fruit','Snack','Drink'],
+      details: ['notes'] },
+    { id: 'transport',     label: 'Transportation', icon: '🚗', color: '#3b82f6',
+      subs: ['Train','Bus','Microbus','Motor'],
+      details: ['location','notes'] },
+    { id: 'utilities',     label: 'Utilities',      icon: '💡', color: '#8b5cf6',
+      subs: ['Electricity','Water','Internet'],
+      details: ['value','qty','notes'] },
+    { id: 'housing',       label: 'Housing',        icon: '🏠', color: '#10b981',
+      subs: [], details: ['notes'] },
+    { id: 'laundry',       label: 'Laundry',        icon: '🧺', color: '#06b6d4',
+      subs: [], details: ['usage','notes'] },
+    { id: 'entertainment', label: 'Entertainment',  icon: '🎮', color: '#ec4899',
+      subs: [], details: ['duration','notes'] },
+    { id: 'shopping',      label: 'Shopping',       icon: '🛍️', color: '#f97316',
+      subs: [], details: ['item','notes'] },
+    { id: 'health',        label: 'Health',         icon: '💊', color: '#ef4444',
+      subs: [], details: ['notes'] },
+    { id: 'other',         label: 'Other',          icon: '📦', color: '#6b7280',
+      subs: [], details: ['notes'] },
+  ];
+
+  const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  /* ========== STATE ========== */
+  let accessToken = null, refreshToken = null, tokenExpiresAt = null;
+  let records = [], categories = [];
+  let dropboxDirty = false;
+  let editingId = null;
+  let selectedCategory = null, selectedSubcategory = null;
+  let inlineEditId = null;
+  let previewCounter = 0;
+  let jsonWhich = 'records';
+  let jsonLastLoaded = '';
+
+  /* ========== HELPERS ========== */
+  const formatRp = n => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : 'Rp ' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const escapeHtml = s => s ? String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) : '';
+  const uid = () => crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2,9);
+  const slugify = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat-' + Date.now();
+  const cloneDefaults = () => JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+  const isLeapYear = y => (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+
+  function showToast(msg, type = 'success') {
+    const $t = $('#toast');
+    $t.removeClass('text-bg-success text-bg-danger text-bg-warning').addClass('text-bg-' + type);
+    $('#toastBody').text(msg);
+    bootstrap.Toast.getOrCreateInstance($t[0]).show();
+  }
+
+  function getCategory(id) {
+    return categories.find(c => c.id === id)
+      || { id: 'other', label: 'Other', icon: '📦', color: '#6b7280', subs: [], details: ['notes'] };
+  }
+
+  function formatDateLabel(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    const today = new Date();
+    const yest = new Date(); yest.setDate(yest.getDate() - 1);
+    const sameDay = (a, b) => a.toDateString() === b.toDateString();
+    if (sameDay(d, today)) return 'Today';
+    if (sameDay(d, yest))  return 'Yesterday';
+    return d.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function formatDetail(rec) {
+    const parts = [];
+    if (rec.value) parts.push(`Value ${formatRp(rec.value)}`);
+    if (rec.qty) parts.push(`${rec.qty}${rec.qtyUnit ? ' ' + rec.qtyUnit : ''}`);
+    if (rec.itemCount && rec.itemSize) parts.push(`${rec.itemCount} × ${rec.itemSize}${rec.itemSizeUnit || ''}`);
+    if (rec.usedQty || rec.totalQty) parts.push(`${rec.usedQty || 0}/${rec.totalQty || 0}${rec.usageUnit ? ' ' + rec.usageUnit : ''}`);
+    if (rec.duration) parts.push(`${rec.duration}${rec.durationUnit ? ' ' + rec.durationUnit : ''}`);
+    if (rec.location) parts.push(`📍 ${rec.location}`);
+    if (rec.payment) parts.push(`💳 ${rec.payment}`);
+    if (rec.reference) parts.push(`🔖 ${rec.reference}`);
+    return parts.join(' · ');
+  }
+
+  /* ========== DETAIL FIELD BUILDERS ========== */
+  const DETAIL_BUILDERS = {
+    value: () => `
+      <div class="mb-3">
+        <label class="form-label">💡 Value received (Rp)</label>
+        <input type="number" id="dValue" class="form-control" placeholder="20000" inputmode="decimal" step="0.01" min="0">
+        <div class="form-text">Pay 15k, get 20k token</div>
+      </div>`,
+    qty: () => `
+      <div class="mb-3">
+        <label class="form-label">📊 Quantity received</label>
+        <div class="input-group">
+          <input type="number" id="dQty" class="form-control" placeholder="13.6" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dQtyUnit" class="form-control" placeholder="kWh" maxlength="10">
+        </div>
+        <div class="form-text">e.g. 13.6 kWh</div>
+      </div>`,
+    item: () => `
+      <div class="mb-3">
+        <label class="form-label">📦 Item (buy N × size)</label>
+        <div class="input-group">
+          <input type="number" id="dItemCount" class="form-control" placeholder="3" inputmode="numeric" step="1" min="0">
+          <span class="input-group-text">×</span>
+          <input type="number" id="dItemSize" class="form-control" placeholder="1200" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dItemSizeUnit" class="form-control" placeholder="g" maxlength="10">
+        </div>
+        <div class="form-text">e.g. 3 × 1200g oats</div>
+      </div>`,
+    usage: () => `
+      <div class="mb-3">
+        <label class="form-label">🧺 Usage (used / total)</label>
+        <div class="input-group">
+          <input type="number" id="dUsedQty" class="form-control" placeholder="5" inputmode="decimal" step="0.01" min="0">
+          <span class="input-group-text">/</span>
+          <input type="number" id="dTotalQty" class="form-control" placeholder="8" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dUsageUnit" class="form-control" placeholder="kg" maxlength="10">
+        </div>
+        <div class="form-text">e.g. 5/8 kg laundry</div>
+      </div>`,
+    duration: () => `
+      <div class="mb-3">
+        <label class="form-label">⏱️ Duration</label>
+        <div class="input-group">
+          <input type="number" id="dDuration" class="form-control" placeholder="2" inputmode="decimal" step="0.01" min="0">
+          <input type="text" id="dDurationUnit" class="form-control" placeholder="hours" maxlength="10">
+        </div>
+        <div class="form-text">e.g. 2 hours, 30 minutes</div>
+      </div>`,
+    location: () => `
+      <div class="mb-3">
+        <label class="form-label">📍 Location</label>
+        <input type="text" id="dLocation" class="form-control" placeholder="Warung, Mall, Online">
+      </div>`,
+    payment: () => `
+      <div class="mb-3">
+        <label class="form-label">💳 Payment method</label>
+        <input type="text" id="dPayment" class="form-control" placeholder="Cash, Card, E-wallet" list="paymentOptions" maxlength="30">
+        <datalist id="paymentOptions">
+          <option value="Cash"></option>
+          <option value="Card"></option>
+          <option value="E-wallet"></option>
+          <option value="Transfer"></option>
+        </datalist>
+      </div>`,
+    reference: () => `
+      <div class="mb-3">
+        <label class="form-label">🔖 Reference</label>
+        <input type="text" id="dReference" class="form-control" placeholder="Invoice/order number" maxlength="60">
+      </div>`,
+    notes: () => `
+      <div class="mb-0">
+        <label class="form-label">📝 Notes</label>
+        <textarea id="fNotes" class="form-control" rows="2" placeholder="Additional notes…" maxlength="500"></textarea>
+      </div>`,
+  };
+
+  /* ========== DETAIL PREVIEW ========== */
+  function renderDetailPreviewInto($container, detailKeys) {
+    previewCounter++;
+    const prefix = 'preview_' + previewCounter + '_';
+    $container.empty();
+    if (!detailKeys || detailKeys.length === 0) {
+      $container.html('<div class="text-secondary small">No detail fields selected.</div>');
+      return;
+    }
+    detailKeys.forEach(key => {
+      const builder = DETAIL_BUILDERS[key];
+      if (!builder) return;
+      let html = builder();
+      html = html.replace(/id="([^"]+)"/g, (m, id) => `id="${prefix}${id}"`);
+      html = html.replace(/list="([^"]+)"/g, (m, l) => `list="${prefix}${l}"`);
+      $container.append(html);
+    });
+  }
+
+  /* ========== LOCAL STORAGE ========== */
+  function persistLocal() {
+    try {
+      localStorage.setItem('finance_records_v1', JSON.stringify(records));
+      localStorage.setItem('finance_categories_v1', JSON.stringify(categories));
+      return true;
+    } catch(e) {
+      console.error('persistLocal failed', e);
+      return false;
+    }
+  }
+
+  function normalizeCategoryItem(cat, i) {
+    return {
+      id: cat.id || slugify(cat.label || ('cat-' + i)),
+      label: cat.label || ('Category ' + (i+1)),
+      icon: cat.icon || '📁',
+      color: cat.color || '#6b7280',
+      subs: Array.isArray(cat.subs) ? cat.subs : [],
+      details: Array.isArray(cat.details) ? cat.details.filter(d => DETAIL_TYPES[d]) : ['notes'],
+    };
+  }
+
+  function normalizeCategoryList(list) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const out = list.filter(c => c && typeof c === 'object').map(normalizeCategoryItem);
+    return out.length > 0 ? out : null;
+  }
+
+  function normalizeCategoriesAllowEmpty(list) {
+    if (!Array.isArray(list)) return null;
+    return list.filter(c => c && typeof c === 'object').map(normalizeCategoryItem);
+  }
+
+  function loadLocal() {
+    try {
+      const r = JSON.parse(localStorage.getItem('finance_records_v1') || '[]');
+      records = Array.isArray(r) ? r : [];
+    } catch(e) { records = []; }
+
+    let loaded = null;
+    try {
+      const raw = localStorage.getItem('finance_categories_v1');
+      if (raw !== null) loaded = normalizeCategoryList(JSON.parse(raw));
+    } catch(e) { /* ignore */ }
+
+    categories = loaded || cloneDefaults();
+    dropboxDirty = false;
+  }
+
+  /* ========== DROPBOX AUTH ========== */
+  function genVerifier() {
+    const cs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    const v = new Uint8Array(128); crypto.getRandomValues(v);
+    return Array.from(v, x => cs[x % cs.length]).join('');
+  }
+  async function genChallenge(verifier) {
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    return btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  async function connectDropbox() {
+    const verifier = genVerifier();
+    sessionStorage.setItem('dropboxCodeVerifier', verifier);
+    const params = new URLSearchParams({
+      client_id: APP_KEY, response_type: 'code', redirect_uri: REDIRECT_URI,
+      token_access_type: 'offline', code_challenge_method: 'S256',
+      code_challenge: await genChallenge(verifier)
+    });
+    location.href = 'https://www.dropbox.com/oauth2/authorize?' + params;
+  }
+  async function exchangeToken(code) {
+    const verifier = sessionStorage.getItem('dropboxCodeVerifier');
+    const res = await fetch('https://api.dropboxapi.com/oauth2/token', {
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code,
+        redirect_uri: REDIRECT_URI, client_id: APP_KEY, code_verifier: verifier
+      })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    tokenExpiresAt = Date.now() + data.expires_in * 1000;
+    localStorage.setItem('dropboxAccessToken', accessToken);
+    localStorage.setItem('dropboxRefreshToken', refreshToken);
+    localStorage.setItem('dropboxTokenExpiresAt', tokenExpiresAt);
+    sessionStorage.removeItem('dropboxCodeVerifier');
+  }
+  async function refreshTokenFlow() {
+    const res = await fetch('https://api.dropboxapi.com/oauth2/token', {
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: APP_KEY })
+    });
+    if (!res.ok) { clearAuth(); throw new Error('Refresh failed'); }
+    const data = await res.json();
+    accessToken = data.access_token;
+    tokenExpiresAt = Date.now() + data.expires_in * 1000;
+    localStorage.setItem('dropboxAccessToken', accessToken);
+    localStorage.setItem('dropboxTokenExpiresAt', tokenExpiresAt);
+    if (data.refresh_token) {
+      refreshToken = data.refresh_token;
+      localStorage.setItem('dropboxRefreshToken', refreshToken);
+    }
+  }
+  async function ensureToken() {
+    if (!accessToken) throw new Error('Not connected');
+    if (tokenExpiresAt && Date.now() > Number(tokenExpiresAt) - 300000) await refreshTokenFlow();
+    return accessToken;
+  }
+  function clearAuth() {
+    accessToken = refreshToken = tokenExpiresAt = null;
+    ['dropboxAccessToken','dropboxRefreshToken','dropboxTokenExpiresAt'].forEach(k => localStorage.removeItem(k));
+  }
+
+  /* ========== DROPBOX DATA ========== */
+  async function createFolder(path) {
+    await fetch('https://api.dropboxapi.com/2/files/create_folder_v2', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, autorename: false })
+    }).catch(() => {});
+  }
+  async function downloadFile(path) {
+    const res = await fetch('https://content.dropboxapi.com/2/files/download', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Dropbox-API-Arg': JSON.stringify({ path }) }
+    });
+    if (res.status === 409) return null;
+    if (!res.ok) throw new Error('Download failed: ' + res.status);
+    return await res.json();
+  }
+  async function uploadFile(path, data) {
+    await createFolder(path.substring(0, path.lastIndexOf('/')));
+    const res = await fetch('https://content.dropboxapi.com/2/files/upload', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Dropbox-API-Arg': JSON.stringify({ path, mode: 'overwrite', autorename: false }),
+        'Content-Type': 'application/octet-stream'
+      },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error(await res.text());
+  }
+
+  async function loadAllFromDropbox() {
+    try {
+      await ensureToken();
+      const [recRes, catRes] = await Promise.allSettled([
+        downloadFile(DROPBOX_RECORDS),
+        downloadFile(DROPBOX_CATEGORIES)
+      ]);
+
+      if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
+        const list = recRes.value.records || recRes.value;
+        records = list.map(r => { if (!r.id) r.id = uid(); return r; });
+      }
+
+      if (catRes.status === 'fulfilled' && catRes.value) {
+        const raw = Array.isArray(catRes.value) ? catRes.value : (catRes.value.categories || []);
+        const normalized = normalizeCategoryList(raw);
+        if (normalized) categories = normalized;
+      }
+
+      dropboxDirty = false;
+      persistLocal();
+      showToast('Loaded from Dropbox ✓');
+    } catch(e) {
+      console.error(e);
+      showToast('Load failed: ' + e.message, 'danger');
+    } finally {
+      updateStatus();
+      renderAll();
+    }
+  }
+
+  async function saveDropbox() {
+    if (!accessToken) { showToast('Not connected to Dropbox', 'warning'); return; }
+    const $btn = $('#saveDropboxBtn');
+    const orig = $btn.text();
+    $btn.prop('disabled', true).text('⏳');
+    try {
+      await ensureToken();
+      await Promise.all([
+        uploadFile(DROPBOX_RECORDS, records),
+        uploadFile(DROPBOX_CATEGORIES, categories),
+      ]);
+      dropboxDirty = false;
+      updateStatus();
+      showToast('Saved to Dropbox ✓');
+    } catch(e) {
+      console.error(e);
+      showToast('Save failed: ' + e.message, 'danger');
+    } finally {
+      $btn.prop('disabled', false).text(orig);
+    }
+  }
+
+  function markDirty() {
+    dropboxDirty = true;
+    updateStatus();
+  }
+
+  /* ========== STATUS ========== */
+  function updateStatus() {
+    const connected = !!accessToken;
+    const $connect = $('#connectBtn');
+    $connect.removeClass('btn-outline-secondary btn-outline-success btn-outline-warning');
+    $connect.addClass(connected ? (dropboxDirty ? 'btn-outline-warning' : 'btn-outline-success') : 'btn-outline-secondary');
+    $connect.text(connected ? '✅' : '🔗');
+    $connect.attr('title', connected
+      ? (dropboxDirty ? 'Connected — unsaved changes' : 'Connected — click to disconnect')
+      : 'Connect Dropbox');
+
+    const $save = $('#saveDropboxBtn');
+    $save.prop('disabled', !connected);
+    $save.attr('title', connected
+      ? (dropboxDirty ? 'Save to Dropbox (unsaved changes)' : 'Save to Dropbox')
+      : 'Connect Dropbox first');
+
+    let msg;
+    if (!connected) msg = 'Saved locally — not connected to Dropbox';
+    else if (dropboxDirty) msg = 'Saved locally — Dropbox sync pending';
+    else msg = 'Synced with Dropbox';
+    $('#saveStatus').text(msg);
+  }
+
+  /* ========== DATE FILTERS ========== */
+  function getYearRange() {
+    const years = records
+      .map(r => (r.date || '').slice(0, 4))
+      .filter(s => /^\d{4}$/.test(s))
+      .map(Number);
+    if (years.length === 0) {
+      const y = new Date().getFullYear();
+      return [y, y];
+    }
+    return [Math.min(...years), Math.max(...years)];
+  }
+
+  function populateMonthSelect($sel) {
+    $sel.empty();
+    $sel.append(new Option('All', 'all'));
+    MONTH_NAMES.forEach((n, i) => $sel.append(new Option(n, String(i + 1))));
+  }
+
+  function refreshYearOptions() {
+    const [minY, maxY] = getYearRange();
+    [['#historyYear', '#historyMonth'], ['#summaryYear', '#summaryMonth']].forEach(([ySel, mSel]) => {
+      const $y = $(ySel), $m = $(mSel);
+      const prev = $y.val();
+      $y.empty();
+      for (let y = maxY; y >= minY; y--) $y.append(new Option(String(y), String(y)));
+      if (prev && Number(prev) >= minY && Number(prev) <= maxY) {
+        $y.val(prev);
+      } else {
+        $y.val(String(maxY));
+        $m.val('all');
+      }
+    });
+  }
+
+  function setDefaultDateFilters() {
+    const [minY, maxY] = getYearRange();
+    const cy = new Date().getFullYear();
+    const cm = new Date().getMonth() + 1;
+    const y = (cy >= minY && cy <= maxY) ? cy : maxY;
+    const m = (y === cy) ? String(cm) : 'all';
+    $('#historyYear').val(String(y));
+    $('#historyMonth').val(m);
+    $('#summaryYear').val(String(y));
+    $('#summaryMonth').val(m);
+  }
+
+  function initDateFilters() {
+    populateMonthSelect($('#historyMonth'));
+    populateMonthSelect($('#summaryMonth'));
+    refreshYearOptions();
+    setDefaultDateFilters();
+  }
+
+  /* ========== CATEGORY CHIPS ========== */
+  function renderCategoryChips() {
+    const $c = $('#categoryChips').empty();
+    if (!Array.isArray(categories) || categories.length === 0) {
+      $c.html('<span class="text-secondary small">No categories. Open the Settings tab to add one.</span>');
+      return;
+    }
+    categories.forEach(cat => {
+      const active = selectedCategory === cat.id;
+      $c.append(
+        $('<button type="button" class="btn btn-sm rounded-pill"></button>')
+          .addClass(active ? 'btn-primary' : 'btn-outline-secondary')
+          .attr('data-id', cat.id)
+          .html(`${cat.icon} ${escapeHtml(cat.label)}`)
+      );
+    });
+    $c.off('click').on('click', 'button', function() {
+      selectCategory($(this).data('id'));
+    });
+  }
+
+  function selectCategory(id) {
+    selectedCategory = id;
+    selectedSubcategory = null;
+    renderCategoryChips();
+
+    const cat = getCategory(id);
+
+    if (cat.subs && cat.subs.length > 0) {
+      $('#subcategoryLabel').text('Detail ' + cat.label);
+      $('#subcategoryGroup').show();
+      renderSubChips(cat.subs);
+    } else {
+      $('#subcategoryGroup').hide();
+      $('#subcategoryChips').empty();
+    }
+
+    const detailKeys = cat.details || [];
+    if (detailKeys.length > 0) {
+      renderDetailFields(detailKeys);
+      $('#detailSection').show();
+    } else {
+      $('#detailFieldsContainer').empty();
+      $('#detailCountBadge').text('0');
+      $('#detailSection').hide();
+    }
+  }
+
+  function renderSubChips(subs) {
+    const $c = $('#subcategoryChips').empty();
+    subs.forEach(sub => {
+      const active = selectedSubcategory === sub;
+      $c.append(
+        $('<button type="button" class="btn btn-sm rounded-pill"></button>')
+          .addClass(active ? 'btn-primary' : 'btn-outline-secondary')
+          .attr('data-sub', sub).text(sub)
+      );
+    });
+    $c.off('click').on('click', 'button', function() {
+      selectedSubcategory = $(this).data('sub');
+      renderSubChips(subs);
+    });
+  }
+
+  function renderDetailFields(detailKeys) {
+    const $c = $('#detailFieldsContainer').empty();
+    $('#detailCountBadge').text(detailKeys.length);
+    detailKeys.forEach(key => {
+      const builder = DETAIL_BUILDERS[key];
+      if (builder) $c.append(builder());
+    });
+  }
+
+  /* ========== TRANSACTION FORM ========== */
+  function resetForm() {
+    $('#entryForm')[0].reset();
+    $('#fDate').val(new Date().toISOString().split('T')[0]);
+    selectedCategory = null; selectedSubcategory = null; editingId = null;
+    renderCategoryChips();
+    $('#subcategoryGroup').hide();
+    $('#subcategoryChips').empty();
+    $('#detailFieldsContainer').empty();
+    $('#detailCountBadge').text('0');
+    $('#detailSection').hide();
+    $('#editBanner').hide();
+    $('#submitBtn').text('💾 Add Transaction');
+  }
+
+  function getFormRecord() {
+    const num = id => { const v = $(id).val(); return v === '' ? 0 : Number(v); };
+    const txt = id => ($(id).val() || '').trim();
+    const existing = editingId ? records.find(r => r.id === editingId) : null;
+    const rec = existing ? { ...existing } : { id: uid() };
+
+    rec.date = txt('#fDate');
+    rec.category = selectedCategory || '';
+    rec.desc = txt('#fDesc');
+    rec.amount = num('#fAmount');
+
+    if (selectedSubcategory) rec.subcategory = selectedSubcategory;
+    else delete rec.subcategory;
+
+    if ($('#dValue').length)     { const v = num('#dValue'); if (v) rec.value = v; else delete rec.value; }
+    if ($('#dQty').length)       { const v = num('#dQty'); if (v) { rec.qty = v; rec.qtyUnit = txt('#dQtyUnit'); } else { delete rec.qty; delete rec.qtyUnit; } }
+    if ($('#dItemCount').length) { const c = num('#dItemCount'), s = num('#dItemSize'); if (c || s) { rec.itemCount = c; rec.itemSize = s; rec.itemSizeUnit = txt('#dItemSizeUnit'); } else { delete rec.itemCount; delete rec.itemSize; delete rec.itemSizeUnit; } }
+    if ($('#dUsedQty').length)   { const u = num('#dUsedQty'), t = num('#dTotalQty'); if (u || t) { rec.usedQty = u; rec.totalQty = t; rec.usageUnit = txt('#dUsageUnit'); } else { delete rec.usedQty; delete rec.totalQty; delete rec.usageUnit; } }
+    if ($('#dDuration').length)  { const v = num('#dDuration'); if (v) { rec.duration = v; rec.durationUnit = txt('#dDurationUnit'); } else { delete rec.duration; delete rec.durationUnit; } }
+    if ($('#dLocation').length)  { const v = txt('#dLocation'); if (v) rec.location = v; else delete rec.location; }
+    if ($('#dPayment').length)   { const v = txt('#dPayment'); if (v) rec.payment = v; else delete rec.payment; }
+    if ($('#dReference').length) { const v = txt('#dReference'); if (v) rec.reference = v; else delete rec.reference; }
+    if ($('#fNotes').length)     { const v = txt('#fNotes'); if (v) rec.notes = v; else delete rec.notes; }
+
+    return rec;
+  }
+
+  function fillForm(rec) {
+    editingId = rec.id;
+    $('#fDate').val(rec.date);
+    $('#fDesc').val(rec.desc || '');
+    $('#fAmount').val(rec.amount || '');
+
+    if (categories.find(c => c.id === rec.category)) selectCategory(rec.category);
+    else if (categories.find(c => c.id === 'other')) selectCategory('other');
+    else if (categories[0]) selectCategory(categories[0].id);
+    else { selectedCategory = null; renderCategoryChips(); }
+
+    if (rec.subcategory) {
+      selectedSubcategory = rec.subcategory;
+      const cat = getCategory(selectedCategory);
+      if (cat.subs && cat.subs.length) renderSubChips(cat.subs);
+    }
+
+    $('#dValue').val(rec.value || '');
+    $('#dQty').val(rec.qty || '');
+    $('#dQtyUnit').val(rec.qtyUnit || '');
+    $('#dItemCount').val(rec.itemCount || '');
+    $('#dItemSize').val(rec.itemSize || '');
+    $('#dItemSizeUnit').val(rec.itemSizeUnit || '');
+    $('#dUsedQty').val(rec.usedQty || '');
+    $('#dTotalQty').val(rec.totalQty || '');
+    $('#dUsageUnit').val(rec.usageUnit || '');
+    $('#dDuration').val(rec.duration || '');
+    $('#dDurationUnit').val(rec.durationUnit || '');
+    $('#dLocation').val(rec.location || '');
+    $('#dPayment').val(rec.payment || '');
+    $('#dReference').val(rec.reference || '');
+    $('#fNotes').val(rec.notes || '');
+
+    $('#editBanner').show();
+    $('#submitBtn').text('💾 Update Transaction');
+
+    const inputTab = document.querySelector('.nav-link[data-bs-target="#tab-input"]');
+    if (inputTab) bootstrap.Tab.getOrCreateInstance(inputTab).show();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function submitForm(e) {
+    e.preventDefault();
+    const rec = getFormRecord();
+    if (!rec.date) return showToast('Date is required', 'danger');
+    if (!rec.category) return showToast('Please select a category first', 'danger');
+    if (!rec.amount || rec.amount <= 0) return showToast('Amount must be greater than 0', 'danger');
+
+    if (editingId) {
+      const idx = records.findIndex(r => r.id === editingId);
+      if (idx >= 0) records[idx] = rec;
+      showToast('Transaction updated ✓');
+    } else {
+      records.push(rec);
+      showToast('Transaction added ✓');
+    }
+    persistLocal();
+    markDirty();
+    resetForm();
+    renderAll();
+  }
+
+  /* ========== HISTORY ========== */
+  function renderHistory() {
+    const y = $('#historyYear').val();
+    const m = $('#historyMonth').val();
+    const filtered = records.filter(r => {
+      if (!r.date) return false;
+      if (y && r.date.slice(0, 4) !== String(y)) return false;
+      if (m !== 'all') {
+        const rm = parseInt(r.date.slice(5, 7), 10);
+        if (rm !== parseInt(m, 10)) return false;
+      }
+      return true;
+    });
+
+    const $list = $('#historyList').empty();
+    if (filtered.length === 0) {
+      $list.html('<div class="text-center text-secondary py-5">📭<br>No transactions for selected period</div>');
+      return;
+    }
+
+    const groups = {};
+    filtered.forEach(r => { (groups[r.date] = groups[r.date] || []).push(r); });
+    const sortedDates = Object.keys(groups).sort((a,b) => b.localeCompare(a));
+
+    sortedDates.forEach(date => {
+      const dayRecs = groups[date];
+      const dayTotal = dayRecs.reduce((s,r) => s + (r.amount || 0), 0);
+      const $group = $('<div class="mb-4"></div>');
+      $group.append(`<div class="d-flex justify-content-between align-items-center mb-2 py-2 border-bottom">
+        <span class="small fw-semibold text-uppercase text-secondary">${formatDateLabel(date)}</span>
+        <span class="small text-secondary">${formatRp(dayTotal)}</span>
+      </div>`);
+
+      dayRecs.sort((a,b) => (b.amount || 0) - (a.amount || 0));
+      dayRecs.forEach(r => {
+        const cat = getCategory(r.category);
+        const detail = formatDetail(r);
+        const desc = r.desc || cat.label;
+        const catLine = r.subcategory ? `${cat.label} · ${r.subcategory}` : cat.label;
+        $group.append(`<div class="tx-card card mb-2" data-id="${r.id}">
+          <div class="card-body py-2 px-3 d-flex align-items-center gap-2">
+            <div class="fs-4">${cat.icon}</div>
+            <div class="flex-grow-1 min-w-0">
+              <div class="fw-medium text-truncate">${escapeHtml(desc)}</div>
+              <div class="small text-secondary">${escapeHtml(catLine)}</div>
+              ${detail ? `<div class="small fst-italic text-secondary">${escapeHtml(detail)}</div>` : ''}
+            </div>
+            <div class="fw-semibold text-nowrap">${formatRp(r.amount)}</div>
+            <button class="btn btn-sm btn-outline-danger tx-del flex-shrink-0" data-id="${r.id}" title="Delete">🗑️</button>
+          </div>
+        </div>`);
+      });
+      $list.append($group);
+    });
+
+    $list.off('click')
+      .on('click', '.tx-card', function(e) {
+        if ($(e.target).closest('.tx-del').length) return;
+        const rec = records.find(r => r.id === $(this).data('id'));
+        if (rec) fillForm(rec);
+      })
+      .on('click', '.tx-del', function(e) {
+        e.stopPropagation();
+        const id = $(this).data('id');
+        const rec = records.find(r => r.id === id);
+        if (!rec) return;
+        const label = rec.desc || getCategory(rec.category).label;
+        if (!confirm(`Delete transaction "${label}" (${formatRp(rec.amount)})?`)) return;
+        records = records.filter(r => r.id !== id);
+        if (editingId === id) resetForm();
+        persistLocal();
+        markDirty();
+        renderAll();
+        showToast('Transaction deleted');
+      });
+  }
+
+  /* ========== SUMMARY ========== */
+  function renderSummary() {
+    const y = $('#summaryYear').val();
+    const m = $('#summaryMonth').val();
+    if (!y) return;
+
+    const year = Number(y);
+    const isAll = m === 'all';
+    const month = isAll ? null : Number(m);
+
+    const periodRecs = records.filter(r => {
+      if (!r.date) return false;
+      if (Number(r.date.slice(0, 4)) !== year) return false;
+      if (!isAll && Number(r.date.slice(5, 7)) !== month) return false;
+      return true;
+    });
+    const yearRecs = records.filter(r => r.date && Number(r.date.slice(0, 4)) === year);
+
+    const periodTotal = periodRecs.reduce((s,r) => s + (r.amount || 0), 0);
+    const yearTotal = yearRecs.reduce((s,r) => s + (r.amount || 0), 0);
+    const days = isAll ? (isLeapYear(year) ? 366 : 365) : new Date(year, month, 0).getDate();
+
+    $('#sumPeriodLabel').text(isAll ? `Total ${year}` : `Total ${MONTH_NAMES[month - 1]} ${year}`);
+    $('#sumYearLabel').text(`Total ${year}`);
+    $('#sumMonthTotal').text(formatRp(periodTotal));
+    $('#sumYearTotal').text(formatRp(yearTotal));
+    $('#sumDailyAvg').text(formatRp(periodTotal / days));
+
+    const byCat = {};
+    periodRecs.forEach(r => { byCat[r.category] = (byCat[r.category] || 0) + (r.amount || 0); });
+    const catEntries = Object.entries(byCat).sort((a,b) => b[1] - a[1]);
+    const $cb = $('#categoryBreakdown').empty();
+    if (catEntries.length === 0) {
+      $cb.html('<div class="text-center text-secondary py-4">No transactions for selected period</div>');
+    } else {
+      const maxV = catEntries[0][1];
+      catEntries.forEach(([id, total]) => {
+        const cat = getCategory(id);
+        const pct = maxV > 0 ? (total / maxV * 100) : 0;
+        $cb.append(`<div class="d-flex align-items-center gap-2 mb-3">
+          <div class="fs-5">${cat.icon}</div>
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex justify-content-between small mb-1">
+              <span class="text-truncate">${escapeHtml(cat.label)}</span>
+              <span class="text-secondary text-nowrap ms-2">${formatRp(total)}</span>
+            </div>
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar" style="width: ${pct}%; background: ${cat.color};"></div>
+            </div>
+          </div>
+        </div>`);
+      });
+    }
+
+    let subHtml = '';
+    categories.filter(c => c.subs && c.subs.length > 0).forEach(cat => {
+      const catRecs = periodRecs.filter(r => r.category === cat.id && r.subcategory);
+      if (catRecs.length === 0) return;
+      const bySub = {};
+      catRecs.forEach(r => { bySub[r.subcategory] = (bySub[r.subcategory] || 0) + (r.amount || 0); });
+      const entries = Object.entries(bySub).sort((a,b) => b[1] - a[1]);
+      const maxV = entries[0][1];
+      subHtml += `<h6 class="text-secondary small mt-3 mb-2">${cat.icon} ${escapeHtml(cat.label)}</h6>`;
+      entries.forEach(([sub, total]) => {
+        const pct = maxV > 0 ? (total / maxV * 100) : 0;
+        subHtml += `<div class="mb-2">
+          <div class="d-flex justify-content-between small mb-1">
+            <span>${escapeHtml(sub)}</span>
+            <span class="text-secondary">${formatRp(total)}</span>
+          </div>
+          <div class="progress" style="height: 5px;">
+            <div class="progress-bar" style="width: ${pct}%; background: ${cat.color}; opacity: 0.7;"></div>
+          </div>
+        </div>`;
+      });
+    });
+    if (subHtml) { $('#subBreakdown').html(subHtml); $('#subBreakdownSection').show(); }
+    else { $('#subBreakdownSection').hide(); }
+  }
+
+  /* ========== ADD CATEGORY (top form) ========== */
+  function renderAddDetailChecks(selected = []) {
+    const $c = $('#detailTypeChecks').empty();
+    Object.entries(DETAIL_TYPES).forEach(([key, type]) => {
+      $c.append(
+        $('<button type="button" class="btn btn-sm rounded-pill"></button>')
+          .addClass(selected.includes(key) ? 'btn-primary' : 'btn-outline-secondary')
+          .attr('data-detail', key)
+          .text(type.label)
+      );
+    });
+    renderDetailPreviewInto($('#catAddPreview'), selected);
+  }
+
+  function getAddFormDetails() {
+    return $('#detailTypeChecks button.btn-primary').map(function() {
+      return $(this).data('detail');
+    }).get();
+  }
+
+  function resetAddCategoryForm() {
+    $('#catIcon').val('');
+    $('#catLabel').val('');
+    $('#catColor').val('#3b82f6');
+    $('#catSubs').val('');
+    renderAddDetailChecks([]);
+  }
+
+  function addCategory() {
+    const icon = $('#catIcon').val().trim() || '📁';
+    const label = $('#catLabel').val().trim();
+    const color = $('#catColor').val();
+    const subsStr = $('#catSubs').val().trim();
+    const subs = subsStr ? subsStr.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const details = getAddFormDetails();
+    if (!label) return showToast('Category name is required', 'danger');
+    const id = slugify(label);
+    if (categories.some(c => c.id === id)) return showToast('Category already exists', 'warning');
+    categories.push({ id, label, icon, color, subs, details });
+    persistLocal();
+    markDirty();
+    resetAddCategoryForm();
+    renderAll();
+    showToast('Category added ✓');
+  }
+
+  /* ========== CATEGORY LIST (inline accordion edit) ========== */
+  function buildInlineEditForm(cat) {
+    return `
+      <div class="card-body border-top">
+        <div class="row g-2 mb-2">
+          <div class="col-4 col-md-2">
+            <input type="text" class="form-control form-control-lg text-center cat-edit-icon" placeholder="🍽️" maxlength="4" value="${escapeHtml(cat.icon || '')}">
+          </div>
+          <div class="col-8 col-md-4">
+            <input type="text" class="form-control cat-edit-label" placeholder="Category name" value="${escapeHtml(cat.label || '')}">
+          </div>
+          <div class="col-6 col-md-3">
+            <input type="color" class="form-control form-control-color w-100 cat-edit-color" value="${cat.color || '#3b82f6'}">
+          </div>
+          <div class="col-6 col-md-3">
+            <input type="text" class="form-control cat-edit-subs" placeholder="Breakfast, Lunch" value="${escapeHtml((cat.subs || []).join(', '))}">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Available detail fields</label>
+          <div class="d-flex flex-wrap gap-2 cat-edit-details">
+            ${Object.entries(DETAIL_TYPES).map(([key, type]) => `
+              <button type="button" class="btn btn-sm rounded-pill ${cat.details?.includes(key) ? 'btn-primary' : 'btn-outline-secondary'}" data-detail="${key}">${type.label}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Preview in Add Transaction</label>
+          <div class="detail-preview border rounded p-2 cat-edit-preview" style="background:var(--bs-body-bg);">
+            <div class="text-secondary small">No detail fields selected.</div>
+          </div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary btn-sm cat-edit-save" data-id="${cat.id}">💾 Save</button>
+          <button class="btn btn-secondary btn-sm cat-edit-cancel" data-id="${cat.id}">Cancel</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCategoryList() {
+    inlineEditId = null;
+    const $list = $('#categoryList').empty();
+    if (!Array.isArray(categories) || categories.length === 0) {
+      $list.html('<div class="text-center text-secondary py-4">No categories. Click "Restore Default" or add one above.</div>');
+      return;
+    }
+    categories.forEach(cat => {
+      const subsText = (cat.subs && cat.subs.length > 0) ? cat.subs.join(', ') : '-';
+      const detailsText = (cat.details && cat.details.length > 0)
+        ? cat.details.map(d => DETAIL_TYPES[d]?.label || d).join(', ')
+        : '-';
+      $list.append(`
+        <div class="card mb-2 cat-item" data-id="${cat.id}">
+          <div class="card-body py-2 px-3 cat-header" data-id="${cat.id}">
+            <div class="d-flex align-items-center gap-2">
+              <div class="fs-4">${cat.icon}</div>
+              <div class="flex-grow-1 min-w-0">
+                <div class="fw-medium">
+                  <span class="cat-dot" style="background:${cat.color};"></span>
+                  ${escapeHtml(cat.label)}
+                </div>
+                <div class="small text-secondary text-truncate">Sub: ${escapeHtml(subsText)}</div>
+                <div class="small text-secondary text-truncate">Details: ${escapeHtml(detailsText)}</div>
+              </div>
+              <button class="btn btn-sm btn-outline-secondary edit-cat" data-id="${cat.id}">✏️</button>
+              <button class="btn btn-sm btn-outline-danger del-cat" data-id="${cat.id}">🗑️</button>
+            </div>
+          </div>
+          <div class="cat-edit-body" style="display:none;" data-id="${cat.id}"></div>
+        </div>
+      `);
+    });
+  }
+
+  function openInlineEdit(id) {
+    if (inlineEditId && inlineEditId !== id) closeInlineEdit(inlineEditId);
+    inlineEditId = id;
+    const cat = getCategory(id);
+    const $item = $(`.cat-item[data-id="${id}"]`);
+    const $body = $item.find('.cat-edit-body');
+    $body.html(buildInlineEditForm(cat)).show();
+    renderDetailPreviewInto($body.find('.cat-edit-preview'), cat.details || []);
+  }
+
+  function closeInlineEdit(id) {
+    const $item = $(`.cat-item[data-id="${id}"]`);
+    $item.find('.cat-edit-body').hide().empty();
+    if (inlineEditId === id) inlineEditId = null;
+  }
+
+  function saveInlineCategory(id) {
+    const $body = $(`.cat-item[data-id="${id}"] .cat-edit-body`);
+    const icon = $body.find('.cat-edit-icon').val().trim() || '📁';
+    const label = $body.find('.cat-edit-label').val().trim();
+    const color = $body.find('.cat-edit-color').val();
+    const subsStr = $body.find('.cat-edit-subs').val().trim();
+    const subs = subsStr ? subsStr.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const details = $body.find('.cat-edit-details button.btn-primary').map(function() {
+      return $(this).data('detail');
+    }).get();
+    if (!label) return showToast('Category name is required', 'danger');
+
+    const cat = categories.find(c => c.id === id);
+    if (!cat) return;
+    cat.icon = icon;
+    cat.label = label;
+    cat.color = color;
+    cat.subs = subs;
+    cat.details = details;
+
+    persistLocal();
+    markDirty();
+    renderAll();
+    showToast('Category updated ✓');
+  }
+
+  function deleteCategory(id) {
+    const cat = getCategory(id);
+    const count = records.filter(r => r.category === id).length;
+    if (!confirm(`Delete category "${cat.label}"?` + (count > 0 ? `\n${count} transaction(s) will be re-tagged as "Other".` : ''))) return;
+    if (inlineEditId === id) inlineEditId = null;
+    categories = categories.filter(c => c.id !== id);
+    if (count > 0 && id !== 'other') {
+      records.forEach(r => { if (r.category === id) { r.category = 'other'; delete r.subcategory; } });
+    }
+    persistLocal();
+    markDirty();
+    renderAll();
+    showToast('Category deleted');
+  }
+
+  function restoreDefaults() {
+    if (!confirm('Restore all default categories?\nYour current categories will be replaced.')) return;
+    categories = cloneDefaults();
+    persistLocal();
+    markDirty();
+    resetAddCategoryForm();
+    renderAll();
+    showToast('Default categories restored ✓');
+  }
+
+  /* ========== JSON EDITOR ========== */
+  function isJsonModified() {
+    return $('#jsonTextarea').val() !== jsonLastLoaded;
+  }
+
+  function loadJsonEditor() {
+    const which = $('#jsonSelect').val();
+    const data = which === 'records' ? records : categories;
+    const text = JSON.stringify(data, null, 2);
+    $('#jsonTextarea').val(text);
+    jsonLastLoaded = text;
+  }
+
+  function saveJsonLocal() {
+    const which = $('#jsonSelect').val();
+    let parsed;
+    try {
+      parsed = JSON.parse($('#jsonTextarea').val());
+    } catch(e) {
+      return showToast('Invalid JSON: ' + e.message, 'danger');
+    }
+    if (!Array.isArray(parsed)) return showToast('JSON must be an array', 'danger');
+
+    if (which === 'records') {
+      records = parsed
+        .filter(r => r && typeof r === 'object')
+        .map(r => { if (!r.id) r.id = uid(); return r; });
+      if (editingId && !records.find(r => r.id === editingId)) resetForm();
+      persistLocal();
+      markDirty();
+      renderAll();
+      loadJsonEditor();
+      showToast('Records saved locally ✓');
+    } else {
+      const normalized = normalizeCategoriesAllowEmpty(parsed);
+      if (!normalized) return showToast('Invalid categories JSON', 'danger');
+      categories = normalized;
+      inlineEditId = null;
+      persistLocal();
+      markDirty();
+      renderAll();
+      loadJsonEditor();
+      if (categories.length === 0) showToast('Categories saved (empty) — add one or Restore Default', 'warning');
+      else showToast('Categories saved locally ✓');
+    }
+  }
+
+  /* ========== RENDER ALL ========== */
+  function renderAll() {
+    if (selectedCategory && !categories.find(c => c.id === selectedCategory)) {
+      selectedCategory = null;
+      selectedSubcategory = null;
+      $('#subcategoryGroup').hide();
+      $('#subcategoryChips').empty();
+      $('#detailFieldsContainer').empty();
+      $('#detailCountBadge').text('0');
+      $('#detailSection').hide();
+    }
+    refreshYearOptions();
+    renderCategoryChips();
+    renderHistory();
+    renderSummary();
+    renderCategoryList();
+  }
+
+  /* ========== INIT ========== */
+  async function init() {
+    categories = cloneDefaults();
+
+    accessToken    = localStorage.getItem('dropboxAccessToken');
+    refreshToken   = localStorage.getItem('dropboxRefreshToken');
+    tokenExpiresAt = localStorage.getItem('dropboxTokenExpiresAt');
+
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    if (code) {
+      try {
+        await exchangeToken(code);
+        history.replaceState({}, '', location.pathname);
+      } catch(e) {
+        showToast('Connection failed: ' + e.message, 'danger');
+      }
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    $('#fDate').val(today);
+
+    loadLocal();
+    initDateFilters();
+    renderAddDetailChecks([]);
+    jsonWhich = 'records';
+    $('#jsonSelect').val(jsonWhich);
+    loadJsonEditor();
+    renderAll();
+    updateStatus();
+
+    if (accessToken) await loadAllFromDropbox();
+
+    /* ===== Events ===== */
+    $('#entryForm').on('submit', submitForm);
+    $('#cancelEditBtn').on('click', resetForm);
+
+    $('#connectBtn').on('click', function() {
+      if (accessToken) {
+        if (confirm('Disconnect Dropbox? Local data stays saved.')) {
+          clearAuth();
+          updateStatus();
+          showToast('Disconnected from Dropbox');
+        }
+      } else {
+        connectDropbox();
+      }
+    });
+
+    $('#saveDropboxBtn').on('click', saveDropbox);
+
+    $('#historyYear, #historyMonth').on('change', renderHistory);
+    $('#summaryYear, #summaryMonth').on('change', renderSummary);
+
+    $('#restoreDefaultsBtn').on('click', restoreDefaults);
+
+    /* Add Category form */
+    $('#addCatBtn').on('click', addCategory);
+    $('#detailTypeChecks').on('click', 'button', function() {
+      $(this).toggleClass('btn-primary btn-outline-secondary');
+      renderDetailPreviewInto($('#catAddPreview'), getAddFormDetails());
+    });
+
+    /* Category list inline edit (delegated) */
+    $('#categoryList').on('click', '.edit-cat', function(e) {
+      e.stopPropagation();
+      openInlineEdit($(this).data('id'));
+    });
+    $('#categoryList').on('click', '.del-cat', function(e) {
+      e.stopPropagation();
+      deleteCategory($(this).data('id'));
+    });
+    $('#categoryList').on('click', '.cat-header', function(e) {
+      if ($(e.target).closest('button').length) return;
+      const id = $(this).data('id');
+      if (inlineEditId === id) closeInlineEdit(id);
+      else openInlineEdit(id);
+    });
+    $('#categoryList').on('click', '.cat-edit-details button', function() {
+      $(this).toggleClass('btn-primary btn-outline-secondary');
+      const $body = $(this).closest('.cat-edit-body');
+      const selected = $body.find('.cat-edit-details button.btn-primary').map(function() {
+        return $(this).data('detail');
+      }).get();
+      renderDetailPreviewInto($body.find('.cat-edit-preview'), selected);
+    });
+    $('#categoryList').on('click', '.cat-edit-save', function() {
+      saveInlineCategory($(this).data('id'));
+    });
+    $('#categoryList').on('click', '.cat-edit-cancel', function() {
+      closeInlineEdit($(this).data('id'));
+    });
+
+    /* JSON editor */
+    $('#jsonSelect').on('change', function() {
+      const newVal = $(this).val();
+      if (isJsonModified() && !confirm('Discard unsaved JSON changes?')) {
+        $(this).val(jsonWhich);
+        return;
+      }
+      jsonWhich = newVal;
+      loadJsonEditor();
+    });
+    $('#reloadJsonBtn').on('click', function() {
+      if (isJsonModified() && !confirm('Discard unsaved JSON changes?')) return;
+      loadJsonEditor();
+    });
+    $('#saveJsonLocalBtn').on('click', saveJsonLocal);
+    $('#collapseJson').on('shown.bs.collapse', function() {
+      if (!isJsonModified()) loadJsonEditor();
+    });
+
+    $(window).on('beforeunload', function(e) {
+      if (dropboxDirty && accessToken) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  }
+
+  init();
+});
+</script>
+</body>
+</html>
